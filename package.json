@@ -1,9 +1,9 @@
 {
   "name": "icor-for-life-canvases",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "ICOR for Life - Canvases - ink, a node toolbar, sidebar opening and a canvas index for every note.",
-  "license": "MIT",
+  "license": "PolyForm-Shield-1.0.0",
   "type": "module",
   "scripts": {
     "build": "node esbuild.config.mjs production",
