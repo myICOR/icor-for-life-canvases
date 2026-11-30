@@ -18,7 +18,7 @@ export type PenColorSetting = 'default' | Exclude<InkColor, ''>;
 export const PEN_COLOR_SETTINGS: readonly PenColorSetting[] = ['default', '1', '2', '3', '4', '5', '6'];
 
 /* Which edge of the canvas the controls column sits on. Core puts it on
-   the right; Heptabase's toolbar is on the left. */
+   the right; it can sit on the left instead. */
 export type ControlsSide = 'left' | 'right';
 
 export const CONTROLS_SIDES: readonly ControlsSide[] = ['left', 'right'];
