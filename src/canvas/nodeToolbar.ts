@@ -27,6 +27,8 @@ export interface ToolbarHost {
 }
 
 const ROOT_CLASS = 'icor-canvases-node';
+/* On the card while it carries the toolbar, so the stylesheet needs no :has() (the directory's CSS scan, 8 Dec 2026). */
+const HOST_CLASS = 'icor-canvases-has-toolbar';
 const NO_FILE = 'This card points to a note that does not exist.';
 
 export class NodeToolbars {
@@ -85,6 +87,7 @@ export class NodeToolbars {
     if (!root) return;
     root.detach();
     this.roots.delete(node);
+    node.nodeEl.removeClass(HOST_CLASS);
   }
 
   private notePath(node: CanvasNode): string {
@@ -93,6 +96,7 @@ export class NodeToolbars {
 
   private build(node: CanvasNode): HTMLElement {
     const root = node.nodeEl.createDiv({ cls: ROOT_CLASS });
+    node.nodeEl.addClass(HOST_CLASS);
     const opts = { signal: this.abort.signal };
     /* A press or click on the toolbar is not a press on the card. */
     for (const type of ['pointerdown', 'click', 'dblclick', 'contextmenu'] as const) {
