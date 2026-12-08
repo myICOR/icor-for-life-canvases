@@ -1,8 +1,9 @@
 {
   "name": "icor-for-life-canvases",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
-  "description": "ICOR for Life - Canvases - ink, a node toolbar, sidebar opening and a canvas index for every note.",
+  "description": "Draw on a canvas with ink saved in the file, shape and colour text cards, put canvases inside canvases and see under every note the canvases it is on. Part of the ICOR for Life suite. Works best with the free ICOR for Life folder from myicor.com.",
+  "author": "Paperless Movement S.L.",
   "license": "PolyForm-Shield-1.0.0",
   "type": "module",
   "scripts": {

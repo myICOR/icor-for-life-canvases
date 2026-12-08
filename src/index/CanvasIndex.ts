@@ -13,7 +13,8 @@
 import { TFile, debounce } from 'obsidian';
 import type { App } from 'obsidian';
 import type { CanvasPlacements, Placement } from './parse';
-import { parseCanvasFile } from './parse';
+import { parseCanvasJson, placementsOf } from './parse';
+import { readProject } from '../suite/model';
 import { IndexStore } from './store';
 
 export const CANVAS_EXTENSION = 'canvas';
@@ -22,6 +23,8 @@ export type Unsubscribe = () => void;
 
 export class CanvasIndex {
   private readonly store = new IndexStore();
+  /* Canvas path to the project it belongs to (metadata.icorCanvases.project). */
+  private readonly projects = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
   private readonly pending = new Set<string>();
   private readonly flush = debounce(() => void this.flushPending(), 300, true);
@@ -77,11 +80,13 @@ export class CanvasIndex {
 
   remove(path: string): void {
     this.pending.delete(path);
+    this.projects.delete(path);
     if (this.store.remove(path)) this.notify();
   }
 
   rename(oldPath: string, file: TFile): void {
     this.pending.delete(oldPath);
+    this.projects.delete(oldPath);
     if (this.store.remove(oldPath)) this.notify();
     this.touch(file.path);
   }
@@ -112,10 +117,25 @@ export class CanvasIndex {
 
   private async read(file: TFile): Promise<CanvasPlacements | null> {
     try {
-      return parseCanvasFile(file.path, await this.app.vault.cachedRead(file));
+      const data = parseCanvasJson(await this.app.vault.cachedRead(file));
+      if (!data) return null;
+      const project = readProject(data);
+      if (project) this.projects.set(file.path, project);
+      else this.projects.delete(file.path);
+      return placementsOf(file.path, data);
     } catch {
       return null;
     }
+  }
+
+  /* The project a canvas belongs to, or null. */
+  projectOf(canvasPath: string): string | null {
+    return this.store.has(canvasPath) ? (this.projects.get(canvasPath) ?? null) : null;
+  }
+
+  /* The canvases that belong to a project, in path order. */
+  canvasesOfProject(projectPath: string): string[] {
+    return [...this.projects.entries()].filter(([c, p]) => p === projectPath && this.store.has(c)).map(([c]) => c).sort((a, b) => a.localeCompare(b));
   }
 
   private async flushPending(): Promise<void> {

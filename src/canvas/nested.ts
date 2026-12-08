@@ -9,18 +9,21 @@
  * instance: `onContextMenu` looks `showCreationMenu` up at call time
  * (1.13.7), so the wrap sees every background menu and the Mod-drag
  * menu. */
-import { Keymap, Modal, Notice, Setting, normalizePath, setIcon, setTooltip } from 'obsidian';
+import { Keymap, Notice, normalizePath, setIcon, setTooltip } from 'obsidian';
 import type { App, Menu, TFile } from 'obsidian';
 import { around } from './internals';
 import type { Canvas } from './internals';
 import { openCanvasAtNode } from './navigate';
 import type { CanvasIndex, Unsubscribe } from '../index/CanvasIndex';
 import { basename } from '../index/parse';
-import { childName, scratchpadPrefix, staysInVault, validateCanvasName, withPrefix } from './naming';
+import { childName, staysInVault, validateCanvasName } from './naming';
 
 export interface NestedHost {
   app: App;
   index: CanvasIndex;
+  /* The vault's daily folder and the names it had, from the ICOR kit
+     (dailyFolders in naming.ts). */
+  dailyFolders(): readonly string[];
   log(message: string): void;
 }
 
@@ -36,57 +39,6 @@ interface Size {
 
 const READONLY = 'This canvas is read-only.';
 const NO_FILE = 'Save this canvas first, then add a canvas inside it.';
-
-/* A name for the new canvas, with the parent's name pre-filled. */
-class NameModal extends Modal {
-  private value: string;
-
-  constructor(
-    app: App,
-    initial: string,
-    private readonly onSubmit: (name: string) => void,
-    /* Locked in front of what the user types; see `scratchpadPrefix`. */
-    private readonly prefix: string | null = null,
-  ) {
-    super(app);
-    this.value = initial;
-  }
-
-  override onOpen(): void {
-    this.setTitle('New canvas');
-    let submitted = false;
-    const submit = (): void => {
-      if (submitted) return;
-      const verdict = validateCanvasName(this.prefix === null ? this.value : withPrefix(this.prefix, this.value));
-      if (!verdict.ok) {
-        new Notice(verdict.reason);
-        return;
-      }
-      submitted = true;
-      this.close();
-      this.onSubmit(verdict.name);
-    };
-    const name = new Setting(this.contentEl).setName('Name');
-    if (this.prefix !== null) name.setDesc(`A canvas in your daily notes keeps its dated start: ${this.prefix}`);
-    name.addText((text) => {
-      text.setValue(this.value).onChange((v) => {
-        this.value = v;
-      });
-      text.inputEl.addEventListener('keydown', (evt) => {
-        if (evt.key === 'Enter') {
-          evt.preventDefault();
-          submit();
-        }
-      });
-      text.inputEl.select();
-    });
-    new Setting(this.contentEl).addButton((button) => button.setButtonText('Create').setCta().onClick(submit));
-  }
-
-  override onClose(): void {
-    this.contentEl.empty();
-  }
-}
 
 export class NestedCanvases {
   private restore: (() => void) | null = null;
@@ -193,16 +145,12 @@ export class NestedCanvases {
     const prefix = folder && folder !== '/' ? `${folder}/` : '';
     const pathFor = (name: string): string => normalizePath(`${prefix}${name}.canvas`);
     const taken = (name: string): boolean => host.app.vault.getAbstractFileByPath(pathFor(name)) !== null;
-    const lockedPrefix = scratchpadPrefix(parent.basename, folder);
-    const suggested = childName(parent.basename, taken);
-    new NameModal(
-      host.app,
-      lockedPrefix === null ? suggested : suggested.slice(lockedPrefix.length),
-      (name) => {
-        void this.create(pathFor(name), pos, size);
-      },
-      lockedPrefix,
-    ).open();
+    const verdict = validateCanvasName(childName(parent.basename, taken));
+    if (!verdict.ok) {
+      new Notice(verdict.reason);
+      return;
+    }
+    void this.create(pathFor(verdict.name), pos, size);
   }
 
   private async create(path: string, pos: Pos, size?: Size): Promise<void> {

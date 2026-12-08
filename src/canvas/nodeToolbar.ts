@@ -1,12 +1,15 @@
-/* The toolbar every note card gets: two buttons top left (open in a new
+/* The toolbar every note card gets: two buttons (open in a new
  * tab, open in the right sidebar), shown on hover and while the card is
  * selected, and, when the note is on more than one canvas, a pill top
  * right that lists the others. One root element per card, injected once
  * into the card's own element and never twice; the card's element survives
  * the canvas detaching it off screen, so the toolbar survives with it.
+ * 1.2.1: the two buttons sit 8 px above the card's top right, never on
+ * the card itself (a task's checkbox was under them).
  * Cards that arrive later come through the shared `addNode` hook; the
  * index feeds the pill and re-renders it on every change. */
 import { Keymap, Menu, Notice, setIcon, setTooltip } from 'obsidian';
+import { densify } from './denseMenu';
 import type { App } from 'obsidian';
 import { isFileNode, nodeFile } from './internals';
 import type { Canvas, CanvasNode } from './internals';
@@ -116,7 +119,8 @@ export class NodeToolbars {
   private button(parent: HTMLElement, icon: string, label: string, onClick: () => void): void {
     const el = parent.createDiv({ cls: 'icor-canvases-node-button', attr: { role: 'button', tabindex: '0', 'aria-label': label } });
     setIcon(el, icon);
-    setTooltip(el, label);
+    /* Above the bar, which is above the card (1.2.1). */
+    setTooltip(el, label, { placement: 'top', gap: 8, classes: ['icor-canvases-tooltip'] });
     el.addEventListener('click', onClick, { signal: this.abort.signal });
     el.addEventListener(
       'keydown',
@@ -147,6 +151,7 @@ export class NodeToolbars {
     const notePath = this.notePath(node);
     const current = this.canvas.view.file?.path;
     const menu = new Menu();
+    densify(menu);
     for (const canvasPath of index.canvasesFor(notePath)) {
       const placement = index.placementsFor(notePath).find((p) => p.canvasPath === canvasPath);
       if (!placement) continue;

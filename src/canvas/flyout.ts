@@ -121,12 +121,24 @@ export class Flyout {
   }
 }
 
-/* A text row in a list flyout, with an optional shortcut hint. */
+/* A text row in a list flyout, with an optional shortcut. The key is the
+   kit's quiet cap (ICOR kit 1.3.0, ICOR-33), shown only on the row under the
+   pointer or the keyboard (never one per row: canvases.css); the tooltip and
+   aria-keyshortcuts carry it always. */
 export function flyoutRow(panel: HTMLElement, label: string, hint: string, active: boolean, onChoose: () => void): HTMLElement {
   const el = flyoutOption(panel, ['icor-canvases-flyout-row'], label, active, onChoose);
   el.createSpan({ cls: 'icor-canvases-flyout-row-label', text: label });
-  if (hint) el.createSpan({ cls: 'icor-canvases-flyout-row-hint', text: hint });
+  if (hint) {
+    el.createEl('kbd', { cls: ['ik-key', 'ik-key--quiet', 'icor-canvases-flyout-row-hint'], text: hint, attr: { 'aria-hidden': 'true' } });
+    el.setAttr('aria-keyshortcuts', ariaKeys(hint));
+    setTooltip(el, `${label} (${hint})`, { placement: 'top' });
+  }
   return el;
+}
+
+/* "⇧1" → "Shift+1", the form aria-keyshortcuts takes. Pure. */
+export function ariaKeys(cap: string): string {
+  return cap.replace(/⇧/g, 'Shift+').replace(/⌥/g, 'Alt+').replace(/⌃/g, 'Control+').replace(/⌘/g, 'Meta+');
 }
 
 export function flyoutDivider(panel: HTMLElement): void {

@@ -12,6 +12,9 @@ export type SelectionListener = (menuEl: HTMLElement) => void;
 export class SelectionMenuHook {
   private restore: (() => void) | null = null;
   private readonly listeners = new Set<SelectionListener>();
+  /* Run after every render, a viewport move included (1.2.6: the bar
+     kept inside the view). */
+  private readonly placers = new Set<() => void>();
 
   constructor(private readonly canvas: Canvas) {}
 
@@ -20,13 +23,31 @@ export class SelectionMenuHook {
   attach(): boolean {
     const menu = selectionMenu(this.canvas);
     if (!menu) return false;
+    /* One listener that throws never keeps the others from the bar
+       (1.2.7: a shape's actions went missing with it). */
     const fire = (): void => {
-      for (const listener of this.listeners) listener(menu.menuEl);
+      for (const listener of this.listeners) {
+        try {
+          listener(menu.menuEl);
+        } catch {
+          /* the next listener still runs */
+        }
+      }
+    };
+    const place = (): void => {
+      for (const placer of this.placers) {
+        try {
+          placer();
+        } catch {
+          /* the next placer still runs */
+        }
+      }
     };
     this.restore = around(menu, 'render', (original) => {
       return function (this: CanvasMenu, rebuild?: boolean) {
         original.call(this, rebuild);
         if (rebuild === true) fire();
+        place();
       };
     });
     return true;
@@ -39,6 +60,13 @@ export class SelectionMenuHook {
     };
   }
 
+  onPlace(placer: () => void): () => void {
+    this.placers.add(placer);
+    return () => {
+      this.placers.delete(placer);
+    };
+  }
+
   /* Asks the toolbar for a rebuild now, so a listener added after the
      selection was made sees it. */
   refresh(): void {
@@ -47,6 +75,7 @@ export class SelectionMenuHook {
 
   dispose(): void {
     this.listeners.clear();
+    this.placers.clear();
     this.restore?.();
     this.restore = null;
     /* Core rebuilds its toolbar clean, so the plugin's buttons leave with

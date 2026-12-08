@@ -135,3 +135,14 @@ export function strokeHit(stroke: InkStroke, x: number, y: number, radius: numbe
   }
   return false;
 }
+
+/* The class on the canvas wrapper while it has something on it: ink, a
+   stroke being drawn, or a card. Obsidian's empty-canvas hint ("Drag from
+   below or double click…") only knows about cards, so on a canvas with ink
+   alone it stayed over the drawing; the stylesheet hides it under this
+   class (release qualification I1, 2026-12-02). */
+export const HAS_CONTENT_CLASS = 'icor-canvases-has-content';
+
+export function canvasHasContent(strokeCount: number, nodeCount: number, drawing: boolean): boolean {
+  return drawing || strokeCount > 0 || nodeCount > 0;
+}

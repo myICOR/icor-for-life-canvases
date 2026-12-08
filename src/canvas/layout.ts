@@ -13,6 +13,8 @@ import { around, cardMenu, controlsColumn } from './internals';
 import type { Canvas } from './internals';
 
 export interface LayoutHost {
+  /* The side the tool rail sits on (the setting). */
+  side?(): 'left' | 'right';
   minimapShown(): boolean;
   toggleMinimap(): void;
   log(message: string): void;
@@ -30,6 +32,23 @@ interface MovedItem {
   el: HTMLElement;
   group: HTMLElement;
   next: Element | null;
+  /* The tooltip side core gave it, put back with it (1.2.5). */
+  tooltipSide?: string | null;
+}
+
+/* The zoom bar sits in the bottom corner: its buttons' tooltips go above
+   them. Core places them to the left, where "Zoom in" covered the zoom
+   percentage (1.2.5). */
+export const ZOOM_BAR_TOOLTIP_SIDE = 'top';
+const TOOLTIP_ATTR = 'data-tooltip-position';
+
+/* Every button in the tool rail opens its tooltip beside the rail, away
+   from the edge it sits on, never over the rail's other buttons or the
+   cards (1.2.8, INKLINER round 4, R8): core's own (settings, undo, help,
+   the add-card buttons moved in from the bottom bar) as well as the
+   plugin's tools. */
+export function railTooltipSide(railSide: 'left' | 'right'): 'left' | 'right' {
+  return railSide === 'left' ? 'right' : 'left';
 }
 
 /* The zoom items by the icon core sets on each. */
@@ -60,15 +79,31 @@ export class ColumnLayout {
   private shown = -1;
   private restoreViewport: (() => void) | null = null;
   private readonly abort = new AbortController();
+  /* The tooltip side each rail button had before the plugin set it. */
+  private readonly railSides = new Map<HTMLElement, string | null>();
 
   constructor(
     private readonly canvas: Canvas,
     private readonly host: LayoutHost,
   ) {}
 
+  /* Sets every rail button's tooltip side; again after the rail changed
+     side (the setting). Core's own value is kept the first time, to put
+     back when the plugin turns off. */
+  reflectTooltips(): void {
+    const column = controlsColumn(this.canvas);
+    if (!column) return;
+    const side = railTooltipSide(this.host.side?.() ?? 'left');
+    for (const el of Array.from(column.querySelectorAll<HTMLElement>('[aria-label]'))) {
+      if (!this.railSides.has(el)) this.railSides.set(el, el.getAttribute(TOOLTIP_ATTR));
+      if (el.getAttribute(TOOLTIP_ATTR) !== side) el.setAttribute(TOOLTIP_ATTR, side);
+    }
+  }
+
   attach(): void {
     this.moveCardMenu();
     this.buildZoomBar();
+    this.reflectTooltips();
     const update = (): void => this.updatePercent();
     this.restoreViewport = around(this.canvas, 'markViewportChanged', (original) => {
       return function (this: Canvas) {
@@ -86,11 +121,21 @@ export class ColumnLayout {
 
   dispose(): void {
     this.abort.abort();
+    for (const [el, side] of this.railSides) {
+      if (side === null) el.removeAttribute(TOOLTIP_ATTR);
+      else el.setAttribute(TOOLTIP_ATTR, side);
+    }
+    this.railSides.clear();
     this.restoreViewport?.();
     this.restoreViewport = null;
     this.zoomGroup?.removeClass('icor-canvases-zoom-source');
     this.zoomGroup = null;
-    for (const item of this.moved.reverse()) putBack(item.group, item.el, item.next);
+    for (const item of this.moved.reverse()) {
+      putBack(item.group, item.el, item.next);
+      if (item.tooltipSide === undefined) continue;
+      if (item.tooltipSide === null) item.el.removeAttribute(TOOLTIP_ATTR);
+      else item.el.setAttribute(TOOLTIP_ATTR, item.tooltipSide);
+    }
     this.moved = [];
     this.bar?.detach();
     this.bar = null;
@@ -140,13 +185,14 @@ export class ColumnLayout {
     const bar = this.canvas.wrapperEl.createDiv({ cls: 'icor-canvases-zoom-bar' });
     const row = bar.createDiv({ cls: ['canvas-control-group', 'mod-raised', 'icor-canvases-zoom-group'] });
     const move = (el: HTMLElement): void => {
-      this.moved.push({ el, group, next: el.nextElementSibling });
+      this.moved.push({ el, group, next: el.nextElementSibling, tooltipSide: el.getAttribute(TOOLTIP_ATTR) });
+      el.setAttribute(TOOLTIP_ATTR, ZOOM_BAR_TOOLTIP_SIDE);
       row.appendChild(el);
     };
     move(fit);
     move(zoomOut);
     const percent = row.createDiv({ cls: ['canvas-control-item', 'icor-canvases-zoom-percent'], attr: { role: 'button', tabindex: '0', 'aria-label': 'Zoom' } });
-    setTooltip(percent, 'Zoom: presets, fit, minimap', { placement: 'top' });
+    setTooltip(percent, 'Zoom: presets, fit, minimap', { placement: ZOOM_BAR_TOOLTIP_SIDE });
     const open = (): void => this.openZoomMenu(percent);
     percent.addEventListener(
       'click',

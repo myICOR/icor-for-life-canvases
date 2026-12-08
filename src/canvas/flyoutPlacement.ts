@@ -58,3 +58,34 @@ export function placeFlyout(anchor: Rect, panel: Size, placement: FlyoutPlacemen
 export function sideOf(anchor: Rect, viewport: Size): 'left' | 'right' {
   return anchor.left + anchor.width / 2 < viewport.width / 2 ? 'right' : 'left';
 }
+
+/* ---------- 1.2.6: the selection bar stays inside the view ---------- */
+
+/* Clearance between the selection bar and the pane's edges or the tool
+   rail, in CSS pixels (INKLINER round 3, R3). */
+export const BAR_GAP = 8;
+
+/* The span the bar may use: the view's width less the gap at each edge,
+   and less the tool rail on the side it sits. Coordinates relative to the
+   canvas view's left edge. */
+export function barRoom(viewWidth: number, rail: { left: number; right: number } | null, gap = BAR_GAP): { min: number; max: number } {
+  let min = gap;
+  let max = viewWidth - gap;
+  if (rail && rail.right > rail.left) {
+    if ((rail.left + rail.right) / 2 < viewWidth / 2) min = Math.max(min, rail.right + gap);
+    else max = Math.min(max, rail.left - gap);
+  }
+  return { min, max: Math.max(min, max) };
+}
+
+/* True when the bar at its full width does not fit the room: the
+   less-used actions then go into its "⋯" menu. */
+export function barCollapses(fullWidth: number, room: { min: number; max: number }): boolean {
+  return fullWidth > room.max - room.min + 0.5;
+}
+
+/* The bar's left edge kept inside the room; where the bar is wider than
+   the room, it starts at the room's left. */
+export function barLeft(left: number, width: number, room: { min: number; max: number }): number {
+  return Math.max(room.min, Math.min(left, room.max - width));
+}

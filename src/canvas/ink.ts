@@ -9,9 +9,10 @@
  * or `applyHistory`, both patched to re-render the overlay. */
 import { Notice } from 'obsidian';
 import type { InkColor, InkStroke } from './format';
-import { fitWithInk } from './fit';
+import { fitAroundOverlays } from './fit';
+import { FitKeeper, measureOverlays } from './overlays';
 import { readInk, withInk } from './format';
-import { INK_WIDTH_UNITS, StrokeBuilder, newStrokeId, pathData, strokeHit } from './inkModel';
+import { HAS_CONTENT_CLASS, INK_WIDTH_UNITS, StrokeBuilder, canvasHasContent, newStrokeId, pathData, strokeHit } from './inkModel';
 import type { InkWidth } from './inkModel';
 import { around, targetElement } from './internals';
 import type { Canvas, CanvasMember } from './internals';
@@ -58,6 +59,10 @@ export class InkLayer {
   /* The tool group follows the mode when it changes here: Escape, a
      stylus press, a locked canvas. */
   onModeChange: ((mode: InkMode) => void) | null = null;
+  /* The picture of the ink follows every committed change, and every
+     load, undo and redo (src/canvas/inkMirror.ts). */
+  onCommit: ((strokes: InkStroke[]) => void) | null = null;
+  onReload: (() => void) | null = null;
   private readonly overlay: SVGSVGElement;
   private readonly abort = new AbortController();
   private surface: HTMLElement | null = null;
@@ -77,7 +82,10 @@ export class InkLayer {
 
   attach(): void {
     const canvas = this.canvas;
-    const render = (): void => this.render();
+    const render = (): void => {
+      this.render();
+      this.onReload?.();
+    };
     this.restores.push(
       around(canvas, 'setData', (original) => {
         return function (this: Canvas, data) {
@@ -97,12 +105,19 @@ export class InkLayer {
       );
     }
     /* Wrapped, not called from the plugin's own two fit entries: core's fit
-       button, moved into the zoom bar, and its Shift+1 go straight here. */
+       button, moved into the zoom bar, and its Shift+1 go straight here.
+       The fit takes the ink in and keeps the cards clear of the tool
+       column, the zoom bar, the minimap and the project chip (1.2.0); a
+       fitted view fits again when its pane is resized. */
     if (typeof canvas.zoomToFit === 'function') {
+      const keeper = new FitKeeper(canvas);
+      keeper.attach();
+      this.restores.push(() => keeper.dispose());
       this.restores.push(
         around(canvas, 'zoomToFit', (original) => {
           return function (this: Canvas) {
-            fitWithInk(this, () => original.call(this));
+            fitAroundOverlays(this, () => measureOverlays(this), () => original.call(this));
+            keeper.fitted = true;
           };
         }),
       );
@@ -145,10 +160,19 @@ export class InkLayer {
     const { canvasEl } = this.canvas;
     if (this.overlay.parentElement !== canvasEl) canvasEl.appendChild(this.overlay);
     this.overlay.empty();
-    for (const stroke of readInk(this.canvas.data)) this.overlay.appendChild(this.pathFor(stroke.id, stroke.color, stroke.width, stroke.points));
+    const strokes = readInk(this.canvas.data);
+    for (const stroke of strokes) this.overlay.appendChild(this.pathFor(stroke.id, stroke.color, stroke.width, stroke.points));
     /* A stroke in progress while the file changed underneath stays
        visible; it commits on top of the fresh data at pointerup. */
     if (this.drawing) this.overlay.appendChild(this.drawing.path);
+    this.markContent(strokes.length);
+  }
+
+  /* Hides Obsidian's empty-canvas hint as soon as there is ink (or a
+     card) on the canvas: the hint counts cards only. */
+  private markContent(strokeCount: number): void {
+    const nodes = this.canvas.nodes instanceof Map ? this.canvas.nodes.size : 0;
+    this.canvas.wrapperEl.toggleClass(HAS_CONTENT_CLASS, canvasHasContent(strokeCount, nodes, this.drawing !== null));
   }
 
   toggleDraw(): void {
@@ -221,6 +245,7 @@ export class InkLayer {
     this.abort.abort();
     for (const restore of this.restores.splice(0)) restore();
     this.overlay.detach();
+    this.canvas.wrapperEl.removeClass(HAS_CONTENT_CLASS);
   }
 
   private pathFor(id: string, color: InkColor, width: number, points: number[]): SVGPathElement {
@@ -298,6 +323,7 @@ export class InkLayer {
     const path = this.pathFor(id, this._color, INK_WIDTH_UNITS[this._width], builder.points);
     this.overlay.appendChild(path);
     this.drawing = { id, builder, path, pointerId: evt.pointerId, pen: evt.pointerType === 'pen' };
+    this.markContent(readInk(this.canvas.data).length);
   }
 
   private onPointerMove(evt: PointerEvent): void {
@@ -353,6 +379,8 @@ export class InkLayer {
       return;
     }
     this.canvas.data = next;
+    /* The picture card and its blob member go into the same save. */
+    this.onCommit?.(strokes);
     this.canvas.requestSave();
     this.render();
     this.log(`ink saved: ${strokes.length} stroke(s)`);
