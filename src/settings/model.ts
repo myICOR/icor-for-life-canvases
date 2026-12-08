@@ -30,6 +30,9 @@ export interface CanvasesSettings {
   minimap: boolean;
   footer: boolean;
   toolbar: boolean;
+  /* A double-click on an empty spot opens the create menu (a card, a task,
+     a note…) instead of making a text card at once. */
+  createMenu: boolean;
   penColor: PenColorSetting;
   penWidth: InkWidth;
   /* A stylus (Apple Pencil) draws without switching drawing mode on. */
@@ -43,6 +46,7 @@ export const DEFAULT_SETTINGS: CanvasesSettings = {
   minimap: true,
   footer: true,
   toolbar: true,
+  createMenu: true,
   penColor: 'default',
   penWidth: 'medium',
   penDraws: true,
@@ -65,6 +69,7 @@ export function normaliseSettings(raw: unknown): CanvasesSettings {
     minimap: bool(r.minimap, DEFAULT_SETTINGS.minimap),
     footer: bool(r.footer, DEFAULT_SETTINGS.footer),
     toolbar: bool(r.toolbar, DEFAULT_SETTINGS.toolbar),
+    createMenu: bool(r.createMenu, DEFAULT_SETTINGS.createMenu),
     penColor: oneOf(r.penColor, PEN_COLOR_SETTINGS, DEFAULT_SETTINGS.penColor),
     penWidth: oneOf(r.penWidth, INK_WIDTHS, DEFAULT_SETTINGS.penWidth),
     penDraws: bool(r.penDraws, DEFAULT_SETTINGS.penDraws),

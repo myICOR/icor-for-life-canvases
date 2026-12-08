@@ -8,6 +8,7 @@
 import { TFile } from 'obsidian';
 import type { App, EventRef, Menu, View } from 'obsidian';
 import type { CanvasEdgeData, CanvasFileData, CanvasNodeData } from './format';
+import { isTextCardLike } from './shapeModel';
 import { degrade } from '../log';
 
 export interface BBox {
@@ -116,6 +117,8 @@ export interface Canvas {
      units, the viewport centre when absent. */
   zoomBy(delta: number, center?: { x: number; y: number }): void;
   zoomToFit(): void;
+  /* Core measures the wrapper again after its pane changes size. */
+  onResize?(): void;
   getViewportBBox(): BBox;
   markViewportChanged(): void;
   markMoved(item: unknown): void;
@@ -124,7 +127,9 @@ export interface Canvas {
   /* The items of the background context menu (and of the Mod-drag menu),
      built into a public Menu; `size` is set when a box was dragged. */
   showCreationMenu(menu: Menu, pos: { x: number; y: number }, size?: { width: number; height: number }): void;
-  createFileNode(options: { pos: { x: number; y: number }; size?: { width: number; height: number }; file: TFile; subpath?: string; save?: boolean; focus?: boolean }): CanvasNode;
+  createFileNode(options: { pos: { x: number; y: number }; size?: { width: number; height: number }; position?: 'center'; file: TFile; subpath?: string; save?: boolean; focus?: boolean }): CanvasNode;
+  /* `position: 'center'` centres the card on `pos` (1.13.7 to 1.15.1). */
+  createTextNode(options: { pos: { x: number; y: number }; size?: { width: number; height: number }; position?: 'center'; text?: string; save?: boolean; focus?: boolean }): CanvasNode;
   createGroupNode(options: { pos: { x: number; y: number }; size?: { width: number; height: number }; label?: string; save?: boolean; focus?: boolean }): CanvasNode;
   menu?: CanvasMenu;
 }
@@ -190,6 +195,7 @@ const MEMBERS: Record<string, MemberKind> = {
   cardMenuEl: 'element',
   showCreationMenu: 'function',
   createFileNode: 'function',
+  createTextNode: 'function',
   createGroupNode: 'function',
   menu: 'object',
 };
@@ -249,12 +255,11 @@ export function isEdge(item: CanvasSelectable | null | undefined): item is Canva
   return typeof e.from === 'object' && e.from !== null && typeof e.to === 'object' && e.to !== null && typeof e.getBBox === 'function';
 }
 
-/* A text card: it carries `text` and nothing that a file or link card
-   carries. */
+/* A text card: it carries `text`, or its data says `type: "text"` (what
+   is saved in the file), and nothing a file or link card carries; so a
+   card is a text card at any zoom, rendered or not (1.2.7). */
 export function isTextNode(node: CanvasNode | null | undefined): boolean {
-  if (!node) return false;
-  const n = node as Partial<CanvasNode> & { text?: unknown; filePath?: unknown; url?: unknown };
-  return typeof n.text === 'string' && typeof n.filePath !== 'string' && typeof n.url !== 'string';
+  return isTextCardLike(node);
 }
 
 export function isGroupNode(node: CanvasNode | null | undefined): boolean {
@@ -332,6 +337,12 @@ export function hasUnknownData(node: CanvasNode | null | undefined): boolean {
   return typeof n.unknownData === 'object' && n.unknownData !== null && typeof n.setData === 'function';
 }
 
+/* The card that shows the ink as a picture for plain Obsidian
+   (src/canvas/inkSvg.ts): marked `icorInk: true` on its own data. */
+export function isInkCard(node: CanvasNode | null | undefined): boolean {
+  return !!node && hasUnknownData(node) && node.unknownData.icorInk === true;
+}
+
 /* The private `canvas:node-menu` event: fired from a card's context menu
    with the menu and the node (1.13.7). A note card fires the public
    `file-menu` too, which src/main.ts uses for its items; a text card
@@ -347,5 +358,30 @@ export function onNodeMenu(app: App, handler: (menu: Menu, node: CanvasNode) => 
   });
 }
 
-/* Known and unused: `canvas:edge-menu` and `canvas:selection-menu`, also
-   not in obsidian.d.ts. */
+/* `canvas:selection-menu` (several cards) and `canvas:edge-menu` (a line),
+   also not in obsidian.d.ts: used only to mark their menus dense
+   (INKLINERL, 1.4.0); what they carry besides the menu is not read. */
+export const SELECTION_MENU_EVENT = 'canvas:selection-menu';
+export const EDGE_MENU_EVENT = 'canvas:edge-menu';
+
+export function onCanvasMenu(app: App, event: string, handler: (menu: Menu, target: unknown) => void): EventRef {
+  const name = event as 'file-menu';
+  return app.workspace.on(name, (menu, target) => {
+    handler(menu, target);
+  });
+}
+
+/* The items a menu holds so far, by title and section. `items` is not in
+   the typings; read as a plain list and checked, empty when its shape
+   differs. */
+export function menuItems(menu: Menu): { title: string; section: string }[] {
+  const items = (menu as unknown as { items?: unknown }).items;
+  if (!Array.isArray(items)) return [];
+  const out: { title: string; section: string }[] = [];
+  for (const item of items) {
+    const it = item as { titleEl?: unknown; section?: unknown } | null;
+    const title = isHtmlElement(it?.titleEl) ? (it.titleEl.textContent ?? '') : '';
+    out.push({ title, section: typeof it?.section === 'string' ? it.section : '' });
+  }
+  return out;
+}

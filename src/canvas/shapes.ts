@@ -13,13 +13,17 @@
  * once when it is added and again after every `setData` (a load, an
  * undo, a paste), through an instance wrap on the node. */
 import { Menu, Notice, debounce, setIcon, setTooltip } from 'obsidian';
+import { densify } from './denseMenu';
+import { BAR_COLLAPSED_CLASS } from './barFit';
 import type { App } from 'obsidian';
 import { Flyout, flyoutOption } from './flyout';
-import { around, hasUnknownData, isEdge, isTextNode, nodeColor, onNodeMenu } from './internals';
+import { EdgeLabels } from './edgeLabels';
+import { around, hasUnknownData, isEdge, isTextNode, nodeColor, onNodeMenu, selectionMenu } from './internals';
 import type { Canvas, CanvasNode } from './internals';
 import type { NodeAddHook } from './nodeHook';
 import type { SelectionMenuHook } from './selectionMenu';
-import { PALETTE, SHAPES, SHAPE_LABELS, colorLabel, colorValue, isHexColor, STROKE_STYLES, STROKE_WIDTHS, SVG_SHAPES, GEOMETRY, dashArray, dashPair, fitSize, fitSizeByArea, legacyStroke, prefersDarkText, readShape, relativeLuminance, withShape, withoutLegacyStroke } from './shapeModel';
+import { PALETTE, SHAPES, SHAPE_LABELS, colorLabel, colorValue, isHexColor, STROKE_STYLES, STROKE_WIDTHS, SVG_SHAPES, GEOMETRY, connectedTo, dashArray, dashPair, evenRows, fitSize, fitSizeByArea, fitToContent, labelFit, legacyStroke, prefersDarkText, readShape, shapeLabel, relativeLuminance, withShape, withoutLegacyStroke } from './shapeModel';
+import type { RowCard } from './shapeModel';
 import type { StrokeStyle } from './shapeModel';
 import type { Shape, ShapeColor, ShapeStyle } from './shapeModel';
 
@@ -42,8 +46,28 @@ const FRAME_CLASS = 'icor-canvases-frame';
 const OVERFLOW_CLASS = 'icor-canvases-overflow';
 const OVERFLOWING_CLASS = 'icor-canvases-overflowing';
 const MEASURE_MS = 100;
+/* The fit pass that only tightens a card whose words fit (1.8.0). */
+const SNUG_PASS = 2;
 const CORNERS = ['topleft', 'topright', 'bottomright', 'bottomleft'] as const;
 const BUTTON_CLASS = 'icor-canvases-shape-button';
+/* A shaped card's own label, shown only when zoomed far out (1.2.8). */
+const LABEL_CLASS = 'icor-canvases-shape-label';
+const LABEL_TWO_CLASS = 'icor-canvases-shape-label-two';
+const LABEL_NONE_CLASS = 'icor-canvases-shape-label-none';
+const LABEL_SIDE_VAR = '--icor-canvases-label-side';
+
+/* A card's words: its text, else the text in its data. */
+function nodeText(node: CanvasNode): string {
+  const own = (node as CanvasNode & { text?: unknown }).text;
+  if (typeof own === 'string') return own;
+  try {
+    const data: unknown = node.getData();
+    const text = typeof data === 'object' && data !== null ? (data as { text?: unknown }).text : undefined;
+    return typeof text === 'string' ? text : '';
+  } catch {
+    return '';
+  }
+}
 /* On the editor iframe's root element: the editor paints no background
    of its own over the shape's fill, and its text takes the card's colour.
    The root, not the body: core's style relay rebuilds the iframe body's
@@ -51,16 +75,26 @@ const BUTTON_CLASS = 'icor-canvases-shape-button';
    did not seed (1.13.7, onIframeLoad runs twice); it never touches the
    html element. */
 const EDITOR_BODY_CLASS = 'icor-canvases-in-shape';
+/* 1.8.0: on the editor's root too when the card has a shape, so the words
+   keep the shape's type (size, weight, line height) while they are written. */
+const EDITOR_SHAPED_CLASS = 'icor-canvases-in-shaped';
 const EDITOR_TEXT_VAR = '--icor-canvases-editor-text';
 const READONLY = 'This canvas is read-only.';
 
 export interface ShapesHost {
   app: App;
   log(message: string): void;
+  /* The "Turn this step into…" button for a step shape (1.2.0), from the
+     canvas objects; null when the card is no step or nothing can be made. */
+  stepButton?(node: CanvasNode): { label: string; open: (anchor: HTMLElement) => void } | null;
 }
 
 export class NodeShapes {
   private readonly restores = new Map<CanvasNode, () => void>();
+  private restoreViewport: (() => void) | null = null;
+  /* A line's label off a line too short for it (1.8.0). */
+  private readonly labels: EdgeLabels;
+  private zoomWatch: MutationObserver | null = null;
   /* Per shaped card: the observers that ask for a measure, and the
      debounced measure itself. Sizes change on a resize (ResizeObserver
      on the content box), content on a render or an edit
@@ -68,13 +102,15 @@ export class NodeShapes {
      editing); a shape change and the first render call it directly.
      Never per frame. */
   /* Cards whose first fit pass is waiting for its re-measure. */
-  private readonly pendingFit = new Set<CanvasNode>();
+  /* Cards whose fit waits for a re-measure, with the pass that ran. */
+  private readonly pendingFit = new Map<CanvasNode, number>();
   private readonly watchers = new Map<CanvasNode, { resize: ResizeObserver; mutation: MutationObserver; editor: MutationObserver | null; measure: () => void }>();
   /* One 1 by 1 canvas that turns any CSS colour into its channels, for
      the contrast fallback; made on first use. */
   private probe: CanvasRenderingContext2D | null = null;
   private unhook: (() => void) | null = null;
   private unlisten: (() => void) | null = null;
+  private unplace: (() => void) | null = null;
   private disposed = false;
 
   constructor(
@@ -82,12 +118,54 @@ export class NodeShapes {
     private readonly nodes: NodeAddHook,
     private readonly selection: SelectionMenuHook | null,
     private readonly host: ShapesHost,
-  ) {}
+  ) {
+    this.labels = new EdgeLabels(canvas);
+  }
 
   attach(): void {
+    /* Zoomed far out core draws no card's words; a shaped card keeps its
+       label, read again when the view moves while zoomed out (1.2.8). */
+    this.labels.attach();
+    /* Core marks the view changed before it sets mod-zoomed-out on the
+       wrapper, so the step into the zoomed-out view is caught here: the
+       labels are sized for it the moment the class lands (1.8.0). */
+    const wrapper = this.canvas.wrapperEl;
+    let zoomedOut = wrapper.hasClass('mod-zoomed-out');
+    this.zoomWatch = new (wrapper.win as typeof window).MutationObserver(() => {
+      const now = wrapper.hasClass('mod-zoomed-out');
+      if (now === zoomedOut) return;
+      zoomedOut = now;
+      this.refreshLabels();
+    });
+    this.zoomWatch.observe(wrapper, { attributes: true, attributeFilter: ['class'] });
+    if (typeof this.canvas.markViewportChanged === 'function') {
+      let zoom = this.canvas.zoom;
+      const refresh = (): void => {
+        this.refreshLabels();
+        /* A line's label is screen-sized: its room changes with the zoom only. */
+        if (this.canvas.zoom !== zoom) {
+          zoom = this.canvas.zoom;
+          this.labels.refresh();
+        }
+      };
+      this.restoreViewport = around(this.canvas, 'markViewportChanged', (original) => {
+        return function (this: Canvas) {
+          original.call(this);
+          refresh();
+        };
+      });
+    }
     this.unhook = this.nodes.on((node) => this.watch(node));
     for (const node of this.canvas.nodes.values()) this.watch(node);
     this.unlisten = this.selection?.on((menuEl) => this.decorateMenu(menuEl)) ?? null;
+    /* After every render too: a bar core filled without a rebuild we saw
+       (zoomed far out, R3-24) still gets the card's actions; decorateMenu
+       leaves a bar that has them alone (1.2.7). */
+    this.unplace =
+      this.selection?.onPlace(() => {
+        const menuEl = selectionMenu(this.canvas)?.menuEl;
+        if (menuEl && menuEl.childElementCount > 0 && !menuEl.querySelector(`.${BUTTON_CLASS}`)) this.decorateMenu(menuEl);
+      }) ?? null;
   }
 
   /* The card's context menu, for the keyboard: a Shape item that opens a
@@ -112,6 +190,7 @@ export class NodeShapes {
         .onClick((evt) => {
           const current = readShape(node.unknownData).shape;
           const sub = new Menu();
+          densify(sub);
           for (const shape of SHAPES) {
             sub.addItem((i) =>
               i
@@ -146,8 +225,15 @@ export class NodeShapes {
 
   dispose(): void {
     this.disposed = true;
+    this.labels.dispose();
+    this.zoomWatch?.disconnect();
+    this.zoomWatch = null;
+    this.restoreViewport?.();
+    this.restoreViewport = null;
     this.unhook?.();
     this.unlisten?.();
+    this.unplace?.();
+    this.unplace = null;
     this.pendingFit.clear();
     for (const node of [...this.watchers.keys()]) this.unwatchOverflow(node);
     for (const [node, restore] of this.restores) {
@@ -191,7 +277,19 @@ export class NodeShapes {
             };
           })
         : null;
+    /* A new text: the low-zoom label follows (1.2.8). */
+    const label = (): void => this.updateLabel(node);
+    const restoreSetText =
+      typeof (node as CanvasNode & { setText?: unknown }).setText === 'function'
+        ? around(node as CanvasNode & { setText: (t: string) => void }, 'setText', (original) => {
+            return function (this: CanvasNode, text: string) {
+              original.call(this, text);
+              label();
+            };
+          })
+        : null;
     this.restores.set(node, () => {
+      restoreSetText?.();
       restoreEditing?.();
       restoreSetData();
     });
@@ -212,6 +310,7 @@ export class NodeShapes {
     const style = readShape(node.unknownData);
     const styled = style.shape !== 'card' || style.fill !== '' || style.text !== '';
     root.toggleClass(EDITOR_BODY_CLASS, styled);
+    root.toggleClass(EDITOR_SHAPED_CLASS, style.shape !== 'card');
     const watcher = this.watchers.get(node);
     if (watcher && root.ownerDocument.body) {
       watcher.editor?.disconnect();
@@ -269,6 +368,7 @@ export class NodeShapes {
     if (el.hasClass('is-editing')) this.markEditor(node);
     if (shape) this.watchOverflow(node);
     else this.unwatchOverflow(node);
+    this.updateLabel(node);
     let frame = el.querySelector<HTMLElement>(`:scope > .${FRAME_CLASS}`);
     if (shape && !frame) {
       frame = el.createDiv({ cls: FRAME_CLASS, attr: { 'aria-hidden': 'true' } });
@@ -331,7 +431,7 @@ export class NodeShapes {
 
   /* The content's scroll size in canvas units, from the editor document
      while editing and from the content box otherwise. */
-  private contentSize(node: CanvasNode): { width: number; height: number; clientWidth: number; clientHeight: number } | null {
+  private contentSize(node: CanvasNode): { width: number; height: number; textWidth: number; clientWidth: number; clientHeight: number } | null {
     const box = this.contentBox(node);
     if (!box) return null;
     const iframe = box.querySelector<HTMLIFrameElement>('iframe.embed-iframe');
@@ -340,14 +440,53 @@ export class NodeShapes {
       /* The editor scrolls inside its own scroller, so the document never
          overflows; the content's own height is the measure. */
       const content = doc.querySelector<HTMLElement>('.cm-content') ?? doc.documentElement;
-      return { width: content.scrollWidth, height: content.scrollHeight, clientWidth: iframe.clientWidth, clientHeight: iframe.clientHeight };
+      return { width: content.scrollWidth, height: content.scrollHeight, textWidth: iframe.clientWidth, clientWidth: iframe.clientWidth, clientHeight: iframe.clientHeight };
     }
     /* Reading view: the preview scrolls inside the box too; its sizer is
-       the rendered height. */
+       the rendered height. 1.8.0: the words are centred in the box, so a
+       block taller than the box spills over its top as well as its bottom
+       and neither scroll size sees it (a third line of "Numbers
+       complete?" was cut and no "..." showed); the drawn extent of the
+       sizer's blocks, in canvas units, is measured too. */
     const sizer = box.querySelector<HTMLElement>('.markdown-preview-sizer');
-    const height = Math.max(box.scrollHeight, sizer?.scrollHeight ?? 0);
+    let drawn = 0;
+    let lineWidth = 0;
+    const boxRect = box.getBoundingClientRect();
+    const scale = box.clientHeight > 0 ? boxRect.height / box.clientHeight : 1;
+    if (sizer && scale > 0) {
+      let top = Infinity;
+      let bottom = -Infinity;
+      let left = Infinity;
+      let right = -Infinity;
+      const range = box.doc.createRange();
+      for (const child of Array.from(sizer.children)) {
+        if (child.classList.contains('markdown-preview-pusher')) continue;
+        const r = child.getBoundingClientRect();
+        if (r.height === 0) continue;
+        top = Math.min(top, r.top);
+        bottom = Math.max(bottom, r.bottom);
+        /* The drawn lines' own width, for the snug fit (1.8.0): the text
+           itself, never a block's full-width box. */
+        const walker = box.doc.createTreeWalker(child, NodeFilter.SHOW_TEXT);
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          range.selectNodeContents(text);
+          for (const line of Array.from(range.getClientRects())) {
+            if (line.width === 0) continue;
+            left = Math.min(left, line.left);
+            right = Math.max(right, line.right);
+          }
+        }
+      }
+      if (bottom > top) drawn = (bottom - top) / scale;
+      if (right > left) lineWidth = (right - left) / scale;
+    }
+    /* The sizer carries core's own min-height, measured once when it
+       rendered and stale after the type changes, so the drawn extent wins
+       when there is one. */
+    const height = drawn > 0 ? Math.ceil(drawn) : Math.max(box.scrollHeight, sizer?.scrollHeight ?? 0);
     const width = Math.max(box.scrollWidth, sizer?.scrollWidth ?? 0);
-    return { width, height, clientWidth: box.clientWidth, clientHeight: box.clientHeight };
+    const textWidth = lineWidth > 0 ? Math.min(Math.ceil(lineWidth) + 1, width) : width;
+    return { width, height, textWidth, clientWidth: box.clientWidth, clientHeight: box.clientHeight };
   }
 
   private measureOverflow(node: CanvasNode): void {
@@ -364,9 +503,19 @@ export class NodeShapes {
     const box = this.contentBox(node);
     if (!size || !box) return;
     const overflowing = size.height > size.clientHeight + 1 || size.width > size.clientWidth + 1;
-    if (this.pendingFit.delete(node) && overflowing) {
-      this.fitToText(node, 1);
-      return;
+    /* A fit that grew the card looks again once it has re-rendered: still
+       too small, it grows once more; fitting now, it tightens (1.8.0). */
+    const pass = this.pendingFit.get(node);
+    if (pass !== undefined) {
+      this.pendingFit.delete(node);
+      if (overflowing && pass === 0) {
+        this.fitAll([node], 1);
+        return;
+      }
+      if (!overflowing) {
+        this.fitAll([node], SNUG_PASS);
+        return;
+      }
     }
     const el = node.nodeEl;
     if (el.hasClass(OVERFLOWING_CLASS) === overflowing) return;
@@ -381,36 +530,83 @@ export class NodeShapes {
   }
 
   /* Resizes the card around its centre until the text fits, through
-     core's own resize path so undo restores the size. */
-  fitToText(node: CanvasNode, pass = 0): void {
+     core's own resize path so undo restores the size. 1.8.0: the other
+     shapes of the same kind on its row (the steps of a process, its start
+     and its end) take the same size, so a row reads as one rhythm; sizes
+     land on the canvas grid, or on 8 px without one. */
+  fitToText(node: CanvasNode): void {
+    this.fitAll([node]);
+  }
+
+  /* Several shaped cards at once (the command on a selection). */
+  fitAll(nodes: readonly CanvasNode[], pass = 0): void {
     if (this.canvas.readonly) {
       new Notice(READONLY);
       return;
     }
-    const style = readShape(node.unknownData);
-    if (style.shape === 'card' || typeof node.moveAndResize !== 'function') return;
-    const size = this.contentSize(node);
-    if (!size) return;
     const grid = this.canvas.options?.snapToGrid && typeof this.canvas.gridSpacing === 'number' ? this.canvas.gridSpacing : 0;
-    const input = { shape: style.shape, width: node.width, height: node.height, contentWidth: size.width, contentHeight: size.height, grid };
-    const fit = pass === 0 ? fitSizeByArea(input) : fitSize(input);
-    if (fit.width === node.width && fit.height === node.height) {
-      if (pass === 0) new Notice('The text already fits.');
+    const fitted = new Map<string, { width: number; height: number }>();
+    const growing = new Set<string>();
+    for (const node of nodes) {
+      const style = readShape(node.unknownData);
+      if (style.shape === 'card' || typeof node.moveAndResize !== 'function') continue;
+      const size = this.contentSize(node);
+      if (!size) continue;
+      const overflowing = size.height > size.clientHeight + 1 || size.width > size.clientWidth + 1;
+      const input = { shape: style.shape, width: node.width, height: node.height, contentWidth: size.width, contentHeight: size.height, grid };
+      if (overflowing && pass < SNUG_PASS) {
+        /* Too small: grow first (by the area, then by the line), tighten after the re-measure. */
+        fitted.set(node.id, pass === 0 ? fitSizeByArea(input) : fitSize(input));
+        growing.add(node.id);
+      } else {
+        /* The words fit: exactly as big as they need, the line breaks kept. */
+        fitted.set(node.id, fitToContent({ shape: style.shape, contentWidth: size.textWidth, contentHeight: size.height, grid }));
+      }
+    }
+    if (fitted.size === 0) return;
+    const cards: RowCard[] = [];
+    const byId = new Map<string, CanvasNode>();
+    for (const node of this.canvas.nodes.values()) {
+      if (!isTextNode(node) || !hasUnknownData(node)) continue;
+      const shape = readShape(node.unknownData).shape;
+      if (shape === 'card') continue;
+      cards.push({ id: node.id, shape, x: node.x, y: node.y, width: node.width, height: node.height });
+      byId.set(node.id, node);
+    }
+    /* Every other card blocks a growth too, shaped or not. */
+    const others: RowCard[] = [];
+    for (const node of this.canvas.nodes.values()) {
+      if (!byId.has(node.id)) others.push({ id: node.id, shape: 'card', x: node.x, y: node.y, width: node.width, height: node.height });
+    }
+    const lines: { from: string; to: string }[] = [];
+    for (const edge of this.canvas.edges.values()) {
+      const from = edge.from?.node?.id;
+      const to = edge.to?.node?.id;
+      if (from && to) lines.push({ from, to });
+    }
+    const changes = evenRows([...cards, ...others], fitted, connectedTo(fitted.keys(), lines));
+    if (changes.size === 0) {
+      if (pass === 0) new Notice('The shape already fits its text.');
       return;
     }
-    if (pass === 0) this.pendingFit.add(node);
-    node.moveAndResize({ x: Math.round(node.x - (fit.width - node.width) / 2), y: Math.round(node.y - (fit.height - node.height) / 2), width: fit.width, height: fit.height });
+    for (const [id, fit] of changes) {
+      const node = byId.get(id);
+      if (!node || typeof node.moveAndResize !== 'function') continue;
+      if (growing.has(id)) this.pendingFit.set(node, pass);
+      node.moveAndResize({ x: Math.round(node.x - (fit.width - node.width) / 2), y: Math.round(node.y - (fit.height - node.height) / 2), width: fit.width, height: fit.height });
+      this.host.log(`fit to text: ${node.id} to ${fit.width}x${fit.height}`);
+      this.watchers.get(node)?.measure();
+    }
     this.canvas.requestSave();
-    this.host.log(`fit to text: ${node.id} to ${fit.width}x${fit.height}`);
-    this.watchers.get(node)?.measure();
   }
 
-  /* The first shaped card in the selection, for the command. */
-  selectedShaped(): CanvasNode | null {
+  /* Every shaped card in the selection, for the command. */
+  selectedShapedAll(): CanvasNode[] {
+    const out: CanvasNode[] = [];
     for (const item of this.canvas.selection) {
-      if (!isEdge(item) && isTextNode(item) && hasUnknownData(item) && readShape(item.unknownData).shape !== 'card') return item;
+      if (!isEdge(item) && isTextNode(item) && hasUnknownData(item) && readShape(item.unknownData).shape !== 'card') out.push(item);
     }
-    return null;
+    return out;
   }
 
   /* 'dark' or 'light' text for a fill, or null when the colour cannot be
@@ -454,9 +650,44 @@ export class NodeShapes {
     el.style.removeProperty(TEXT_VAR);
     /* A live editor loses its mark with the plugin. */
     const root = el.querySelector<HTMLIFrameElement>('iframe.embed-iframe')?.contentDocument?.documentElement;
-    root?.removeClass(EDITOR_BODY_CLASS);
+    root?.removeClass(EDITOR_BODY_CLASS, EDITOR_SHAPED_CLASS);
     root?.style.removeProperty(EDITOR_TEXT_VAR);
     el.querySelector(`:scope > .${LAYER_CLASS}`)?.detach();
+    el.querySelector(`:scope > .${LABEL_CLASS}`)?.detach();
+  }
+
+  /* The label a shaped card shows when core draws no words (zoomed far
+     out): its first line, one line, cut with an ellipsis by the
+     stylesheet. A plain card has none. Written only when it changed. */
+  private updateLabel(node: CanvasNode): void {
+    if (this.disposed) return;
+    const el = node.nodeEl;
+    const shaped = hasUnknownData(node) && readShape(node.unknownData).shape !== 'card';
+    let label = el.querySelector<HTMLElement>(`:scope > .${LABEL_CLASS}`);
+    if (!shaped) {
+      label?.detach();
+      return;
+    }
+    const text = shapeLabel(nodeText(node));
+    if (!label) label = el.createDiv({ cls: LABEL_CLASS, attr: { 'aria-hidden': 'true' } });
+    if (label.textContent !== text) label.setText(text);
+    /* 1.8.0: two lines where the card is tall enough on screen for them,
+       one with an ellipsis where it is not, none where not even three
+       characters or one line would fit, so the words never run over the
+       outline (shapeModel's labelFit). */
+    const scale = Math.pow(2, this.canvas.zoom);
+    const fit = labelFit(readShape(node.unknownData).shape, text, { width: node.width * scale, height: node.height * scale });
+    label.toggleClass(LABEL_TWO_CLASS, fit.lines === 2);
+    label.toggleClass(LABEL_NONE_CLASS, fit.lines === 0);
+    /* The room at each side, in the card's own units (the label lives in
+       the zoomed canvas). */
+    const side = `${Math.round((fit.side / scale) * 10) / 10}px`;
+    if (label.style.getPropertyValue(LABEL_SIDE_VAR) !== side) label.setCssProps({ [LABEL_SIDE_VAR]: side });
+  }
+
+  private refreshLabels(): void {
+    if (this.disposed || !this.canvas.wrapperEl.hasClass('mod-zoomed-out')) return;
+    for (const node of this.restores.keys()) this.updateLabel(node);
   }
 
   /* The selection toolbar was rebuilt: with exactly one text card
@@ -469,8 +700,17 @@ export class NodeShapes {
     const node = selected[0];
     if (!node || isEdge(node) || !isTextNode(node) || !hasUnknownData(node)) return;
     if (menuEl.querySelector(`.${BUTTON_CLASS}`)) return;
+    /* A fresh bar starts unfolded; src/canvas/barFit.ts folds it when it
+       does not fit (1.2.6). */
+    menuEl.removeClass(BAR_COLLAPSED_CLASS);
+    const extras: { icon: string; label: string; run: (anchor: HTMLElement) => void }[] = [];
+    /* A less-used action: in the bar, and in its "⋯" menu when the bar folds. */
+    const extra = (icon: string, label: string, run: (anchor: HTMLElement) => void): void => {
+      this.menuButton(menuEl, icon, label, run).addClass('icor-canvases-bar-extra');
+      extras.push({ icon, label, run });
+    };
     const style = readShape(node.unknownData);
-    this.menuButton(menuEl, 'shapes', 'Switch shape', (anchor) => this.openShapes(anchor, node));
+    extra('shapes', 'Switch shape', (anchor) => this.openShapes(anchor, node));
     if (style.shape !== 'card') {
       /* A shaped card: core's palette button (found by its icon) gives
          way to an Outline flyout that writes the same key, node.color,
@@ -484,12 +724,24 @@ export class NodeShapes {
       this.swatch(outline, 'icor-canvases-state-ring', nodeColor(node));
       const fill = this.menuButton(menuEl, null, 'Fill colour', (anchor) => this.openColor(anchor, node, 'fill'));
       this.swatch(fill, 'icor-canvases-state-disc', style.fill);
-      this.menuButton(menuEl, 'pen-line', 'Outline style', (anchor) => this.openOutlineStyle(anchor, node));
-      this.menuButton(menuEl, 'scaling', 'Fit shape to text', () => this.fitToText(node));
+      extra('pen-line', 'Outline style', (anchor) => this.openOutlineStyle(anchor, node));
+      extra('scaling', 'Fit shape to text', () => this.fitToText(node));
     } else {
       this.menuButton(menuEl, 'paint-bucket', 'Fill colour', (anchor) => this.openColor(anchor, node, 'fill'));
     }
-    this.menuButton(menuEl, 'type', 'Text colour', (anchor) => this.openColor(anchor, node, 'text'));
+    extra('type', 'Text colour', (anchor) => this.openColor(anchor, node, 'text'));
+    /* A step: what it can become, for the mouse (1.2.0). */
+    const step = this.host.stepButton?.(node) ?? null;
+    if (step) this.menuButton(menuEl, 'replace', step.label, (anchor) => step.open(anchor));
+    /* The "⋯" at the end, shown only while the bar is folded. */
+    const more = this.menuButton(menuEl, 'more-horizontal', 'More', (anchor) => {
+      const menu = new Menu();
+      densify(menu);
+      for (const e of extras) menu.addItem((item) => item.setTitle(e.label).setIcon(e.icon).onClick(() => e.run(anchor)));
+      const r = anchor.getBoundingClientRect();
+      menu.showAtPosition({ x: r.left, y: r.bottom + 4 }, anchor.doc);
+    });
+    more.addClass('icor-canvases-bar-more');
   }
 
   /* The state swatch on a toolbar button: the colour through the canvas's
@@ -682,9 +934,11 @@ function shapeSvg(shape: Shape, cls: string): SVGSVGElement {
 
 /* The plugin registers the private node-menu event once and routes it to
    the shapes of the canvas that owns the node. */
-export function registerNodeMenu(app: App, shapesFor: (node: CanvasNode) => NodeShapes | null): ReturnType<typeof onNodeMenu> {
+export function registerNodeMenu(app: App, shapesFor: (node: CanvasNode) => NodeShapes | null, more?: (menu: Menu, node: CanvasNode) => void): ReturnType<typeof onNodeMenu> {
   return onNodeMenu(app, (menu, node) => {
     const shapes = shapesFor(node);
     if (shapes) NodeShapes.addMenuItems(menu, node, shapes);
+    /* A step of a process map: turn it into a task, a routine, a habit. */
+    more?.(menu, node);
   });
 }

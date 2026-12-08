@@ -11,14 +11,19 @@ import { ColumnLayout } from './layout';
 import { Minimap } from './minimap';
 import { asCanvasView, requireCanvas } from './internals';
 import type { Canvas, CanvasNode, CanvasView } from './internals';
+import { InkMirror } from './inkMirror';
 import { NestedCanvases } from './nested';
+import { CanvasObjects } from './objects';
 import { NodeAddHook } from './nodeHook';
 import { NodeToolbars } from './nodeToolbar';
 import { wireModifierOpen } from './openInSidebar';
 import { SelectionMenuHook } from './selectionMenu';
+import { BarFit } from './barFit';
 import { NodeShapes } from './shapes';
 import { ToolControls } from './tools';
 import type { CanvasIndex } from '../index/CanvasIndex';
+import type { Kit, KitSchema as Schema } from '../icor-kit';
+import type { Suite } from '../suite/apis';
 import type { CanvasesSettings } from '../settings/model';
 import { penColorOf } from '../settings/model';
 
@@ -28,6 +33,12 @@ export interface RegistryHost {
   settings(): CanvasesSettings;
   /* Flips the minimap setting and applies it everywhere. */
   toggleMinimap(): void;
+  /* The other ICOR for Life plugins; the ICOR kit; the vault's own schema
+     (null without one) and daily folders, both read through the kit. */
+  suite: Suite;
+  kit: Kit;
+  schema(): Schema | null;
+  dailyFolders(): readonly string[];
   log(message: string): void;
 }
 
@@ -43,6 +54,8 @@ export interface CanvasBinding {
   minimap: Minimap | null;
   selection: SelectionMenuHook | null;
   nodeHook: NodeAddHook | null;
+  mirror: InkMirror | null;
+  objects: CanvasObjects | null;
   disposers: (() => void)[];
 }
 
@@ -62,6 +75,14 @@ export class CanvasRegistry {
   active(): CanvasBinding | null {
     const view = asCanvasView(this.host.app.workspace.getMostRecentLeaf()?.view);
     return view ? (this.bindings.get(view.canvas) ?? null) : null;
+  }
+
+  /* The canvas objects of the canvas that owns this card, for the node menu. */
+  objectsFor(node: CanvasNode): CanvasObjects | null {
+    for (const binding of this.bindings.values()) {
+      if (binding.objects?.owns(node)) return binding.objects;
+    }
+    return null;
   }
 
   /* The shapes of the canvas that owns this card, for the node menu. */
@@ -101,7 +122,15 @@ export class CanvasRegistry {
 
   /* A canvas view loaded another file: the breadcrumb follows. */
   refreshFiles(): void {
-    for (const binding of this.bindings.values()) binding.nested?.render();
+    for (const binding of this.bindings.values()) {
+      binding.nested?.render();
+      binding.objects?.renderChip();
+    }
+  }
+
+  /* The other plugins came or went: every card says again what it is. */
+  refreshObjects(): void {
+    for (const binding of this.bindings.values()) binding.objects?.refreshAll();
   }
 
   private showMinimap(binding: CanvasBinding): void {
@@ -124,6 +153,7 @@ export class CanvasRegistry {
       binding.canvas.wrapperEl.toggleClass('icor-canvases-controls-left', s.controlsSide === 'left');
       binding.ink?.applyDefaults(penColorOf(s.penColor), s.penWidth);
       binding.tools?.reflect();
+      binding.layout?.reflectTooltips();
       binding.toolbars?.refreshAll();
     }
   }
@@ -136,7 +166,7 @@ export class CanvasRegistry {
     const host = this.host;
     const { app, index } = host;
     const canvas = view.canvas;
-    const binding: CanvasBinding = { view, canvas, ink: null, tools: null, toolbars: null, nested: null, shapes: null, layout: null, minimap: null, selection: null, nodeHook: null, disposers: [] };
+    const binding: CanvasBinding = { view, canvas, ink: null, tools: null, toolbars: null, nested: null, shapes: null, layout: null, minimap: null, selection: null, nodeHook: null, mirror: null, objects: null, disposers: [] };
     const s = host.settings();
     /* The plugin's own class on the wrapper scopes its stylesheet rules
        that reach a core element under it (the group label). */
@@ -172,14 +202,23 @@ export class CanvasRegistry {
       binding.toolbars.attach();
     }
     if (binding.nodeHook && requireCanvas(canvas, ['selection', 'readonly', 'requestSave'], 'Card shapes')) {
-      binding.shapes = new NodeShapes(canvas, binding.nodeHook, binding.selection, { app, log: (m) => host.log(m) });
+      binding.shapes = new NodeShapes(canvas, binding.nodeHook, binding.selection, { app, log: (m) => host.log(m), stepButton: (node) => binding.objects?.stepButton(node) ?? null });
       binding.shapes.attach();
+    }
+    /* The selection bar kept inside the view, 8 px from the pane's edges
+       and the tool rail; folded into "⋯" when it does not fit (1.2.6). */
+    if (binding.selection && requireCanvas(canvas, ['wrapperEl'], 'Selection bar fit')) {
+      const fit = new BarFit(canvas, binding.selection);
+      fit.attach();
+      binding.disposers.push(() => fit.dispose());
     }
     /* The column layout and the zoom bar, desktop and tablet only, like
        the tool group. */
     if (!Platform.isPhone && requireCanvas(canvas, ['wrapperEl', 'canvasControlsEl', 'cardMenuEl', 'zoomBy', 'zoomToFit', 'markViewportChanged'], 'Column layout')) {
       binding.layout = new ColumnLayout(canvas, {
-        minimapShown: () => host.settings().minimap,
+        /* What is on screen: a narrow pane hides the minimap by itself (1.2.6). */
+        minimapShown: () => binding.minimap?.isVisible() ?? false,
+        side: () => host.settings().controlsSide,
         toggleMinimap: () => host.toggleMinimap(),
         log: (m) => host.log(m),
       });
@@ -187,8 +226,31 @@ export class CanvasRegistry {
     }
     if (s.minimap) this.showMinimap(binding);
     if (requireCanvas(canvas, ['view', 'readonly', 'wrapperEl', 'showCreationMenu', 'createFileNode'], 'Nested canvases')) {
-      binding.nested = new NestedCanvases(canvas, { app, index, log: (m) => host.log(m) });
+      binding.nested = new NestedCanvases(canvas, { app, index, dailyFolders: () => host.dailyFolders(), log: (m) => host.log(m) });
       binding.nested.attach();
+    }
+    /* The ink's picture for plain Obsidian. */
+    if (binding.ink && binding.nodeHook && requireCanvas(canvas, ['view', 'readonly', 'wrapperEl', 'removeNode', 'importData', 'requestSave'], 'Ink picture')) {
+      const mirror = new InkMirror(canvas, binding.nodeHook, { app, schema: () => host.schema(), log: (m) => host.log(m) });
+      mirror.attach();
+      binding.ink.onCommit = (strokes) => mirror.onCommit(strokes);
+      binding.ink.onReload = () => mirror.onReload();
+      binding.mirror = mirror;
+    }
+    /* Real notes, tasks and projects on the canvas. */
+    if (binding.nodeHook && requireCanvas(canvas, ['view', 'readonly', 'wrapperEl', 'edges', 'selection', 'showCreationMenu', 'createFileNode', 'createTextNode', 'importData', 'posFromEvt', 'requestSave', 'getViewportBBox'], 'Canvas objects')) {
+      binding.objects = new CanvasObjects(canvas, binding.nodeHook, {
+        app,
+        suite: host.suite,
+        kit: host.kit,
+        index,
+        schema: () => host.schema(),
+        createMenu: () => host.settings().createMenu,
+        tool: () => binding.tools?.active ?? null,
+        shapes: () => binding.shapes,
+        log: (m) => host.log(m),
+      });
+      binding.objects.attach();
     }
     if (requireCanvas(canvas, ['nodes', 'view'], 'Open in the right sidebar')) {
       binding.disposers.push(wireModifierOpen(app, canvas, { modifier: () => host.settings().modifier, log: (m) => host.log(m) }));
@@ -204,6 +266,12 @@ export class CanvasRegistry {
     this.bindings.delete(canvas);
     /* Reverse of the bind order, so each wrap is the installed one when
        its undo runs. */
+    binding.objects?.dispose();
+    if (binding.ink) {
+      binding.ink.onCommit = null;
+      binding.ink.onReload = null;
+    }
+    binding.mirror?.dispose();
     this.hideMinimap(binding);
     binding.layout?.dispose();
     binding.shapes?.dispose();

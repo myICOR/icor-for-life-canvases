@@ -8,10 +8,21 @@
  * adapter (src/canvas/internals.ts). */
 import { FileView, Notice, Plugin, TFile } from 'obsidian';
 import { CanvasRegistry } from './canvas/registry';
+import { NewCanvasFlow } from './canvas/newCanvas';
 import { registerNodeMenu } from './canvas/shapes';
+import { OPEN_IN_NEW_TAB, needsOpenInNewTab } from './canvas/menuModel';
+import { minimapToggle } from './canvas/minimapStyle';
+import { EDGE_MENU_EVENT, SELECTION_MENU_EVENT, menuItems, onCanvasMenu, onNodeMenu } from './canvas/internals';
+import { densify, readonlyOf } from './canvas/denseMenu';
 import type { Tool } from './canvas/tools';
 import { VIEW_TYPE } from './constants';
 import { CanvasIndex } from './index/CanvasIndex';
+import type { Placement } from './index/parse';
+import { DAILY_TYPE, coreDailyFolder, folderIn, freshNotes, kitFor } from './icor-kit';
+import type { Kit } from './icor-kit';
+import { dailyFolders } from './canvas/naming';
+import { suiteOf } from './suite/apis';
+import type { Suite } from './suite/apis';
 import { debugLog } from './log';
 import { openInNewTab, openInRightSidebar } from './open';
 import { DEFAULT_SETTINGS, normaliseSettings } from './settings/model';
@@ -19,22 +30,81 @@ import type { CanvasesSettings } from './settings/model';
 import { CanvasesSettingsTab } from './settings/SettingsTab';
 import { BACKLINK_VIEW_TYPE, BacklinksSections } from './views/backlinksSection';
 import { Footers } from './views/footer';
+import { updateGuard, type BreakingChange, type UpdateGuard } from './icor-kit';
 
 const NO_SIDEBAR = 'The right sidebar is not available in this window.';
 
+/* What other plugins may ask of Canvases (the suite contract, 2 Dec 2026):
+   `app.plugins.plugins["icor-for-life-canvases"].api`. Read only. */
+export interface CanvasesApi {
+  version: string;
+  /* The canvases a note sits on, in path order. */
+  canvasesFor(path: string): string[];
+  /* Where a note sits on each canvas and what its card connects to. */
+  placementsFor(path: string): Placement[];
+  /* The project a canvas belongs to, or null. */
+  projectOf(canvasPath: string): string | null;
+  /* The canvases that belong to a project. */
+  canvasesOfProject(projectPath: string): string[];
+}
+
+/** Breaking changes, oldest first (ICOR kit 1.12.0, the update guard): each says what changes in plain words, names the
+ *  files its migration touches (only those are backed up) and migrates only after the person's Continue. Empty: no
+ *  release has broken anything yet. */
+export const BREAKING_CHANGES: BreakingChange[] = [];
+
 export default class CanvasesPlugin extends Plugin {
+  /** the update guard (kit 1.12.0): while it is `waiting`, keep the old behaviour and never write the new format */
+  guard!: UpdateGuard;
   override settings: CanvasesSettings = { ...DEFAULT_SETTINGS };
   private index!: CanvasIndex;
   private registry!: CanvasRegistry;
   private footers!: Footers;
   private backlinks!: BacklinksSections;
+  private suite!: Suite;
+  private kit!: Kit;
+  api!: CanvasesApi;
 
   override async onload(): Promise<void> {
+    // 1.7.0: the update guard (kit 1.12.0), first: a breaking update tells what changes, backs up and waits for an OK
+    // before it touches a note.
+    this.guard = updateGuard(this, { changes: BREAKING_CHANGES, views: [] });
+    await this.guard.check();
     this.settings = normaliseSettings(await this.loadData());
     const log = (message: string): void => this.log(message);
     const settings = (): CanvasesSettings => this.settings;
     this.index = new CanvasIndex(this.app, log);
-    this.registry = new CanvasRegistry({ app: this.app, index: this.index, settings, toggleMinimap: () => void this.toggleMinimap(), log });
+    this.suite = suiteOf(this.app);
+    /* The ICOR kit reads the schema (again the moment it changes), a
+       note's type, the folders, the colours and the daily folder. */
+    const kit = kitFor(this.app, this);
+    this.kit = kit;
+    /* The canvases made at once on this device and untouched so far (kit
+       1.9.0, ICOR-77): trashed when their last tab closes, and at the next
+       start for one left open when Obsidian quit. */
+    const fresh = freshNotes(this, { owner: this.manifest.id });
+    /* The vault's schema, or null in a vault without one; with ICOR Objects
+       there the kit's built-in one, as Objects itself has. */
+    const ownSchema = () => (kit.source() === 'built in' && !this.suite.objects() ? null : kit.schema());
+    this.registry = new CanvasRegistry({
+      app: this.app,
+      index: this.index,
+      settings,
+      toggleMinimap: () => void this.toggleMinimap(),
+      suite: this.suite,
+      kit,
+      schema: ownSchema,
+      dailyFolders: () => dailyFolders(kit.dailyFolder(), coreDailyFolder(this.app), folderIn(kit.schema(), DAILY_TYPE)),
+      log,
+    });
+    const index = this.index;
+    this.api = Object.freeze({
+      version: '1',
+      canvasesFor: (path: string) => index.canvasesFor(path),
+      placementsFor: (path: string) => index.placementsFor(path),
+      projectOf: (canvasPath: string) => index.projectOf(canvasPath),
+      canvasesOfProject: (projectPath: string) => index.canvasesOfProject(projectPath),
+    });
     this.footers = new Footers({ app: this.app, index: this.index, enabled: () => this.settings.footer, log });
     this.backlinks = new BacklinksSections({ app: this.app, index: this.index, log });
 
@@ -42,8 +112,19 @@ export default class CanvasesPlugin extends Plugin {
     this.registerCommands();
     this.registerIndexEvents();
     this.registerNodeMenu();
+    /* INKLINERL (1.4.0): every card, selection and line menu is dense, with
+       the canvas's delete key named on Remove. */
+    this.registerEvent(onNodeMenu(this.app, (menu, node) => densify(menu, { removeKey: true, readonly: readonlyOf(node) })));
+    this.registerEvent(onCanvasMenu(this.app, SELECTION_MENU_EVENT, (menu, canvas) => densify(menu, { removeKey: true, readonly: readonlyOf(canvas) })));
+    this.registerEvent(onCanvasMenu(this.app, EDGE_MENU_EVENT, (menu, edge) => densify(menu, { removeKey: true, readonly: readonlyOf(edge) })));
     /* The private node-menu event, for the Shape item on a text card. */
-    this.registerEvent(registerNodeMenu(this.app, (node) => this.registry.shapesFor(node)));
+    this.registerEvent(
+      registerNodeMenu(
+        this.app,
+        (node) => this.registry.shapesFor(node),
+        (menu, node) => this.registry.objectsFor(node)?.addStepMenuItems(menu, node),
+      ),
+    );
 
     const sweep = (): void => {
       this.registry.sweep();
@@ -76,9 +157,24 @@ export default class CanvasesPlugin extends Plugin {
          would otherwise show as a view that no longer exists. */
       this.app.workspace.detachLeavesOfType(VIEW_TYPE);
       void this.index.rebuild();
+      void this.kit.load().then(() => this.registry.refreshObjects());
+      this.register(this.kit.onChange(() => this.registry.refreshObjects()));
       this.footers.start();
       this.backlinks.start();
       sweep();
+      /* "Create new canvas" makes "Untitled canvas" at once where the
+         schema puts canvases, never in the Inbox (1.2.9, R3-25), and
+         selects its name in the tab's title (1.6.0, ICOR-77). */
+      const flow = new NewCanvasFlow({
+        app: this.app,
+        schema: () => (kit.source() === 'built in' ? null : kit.schema()),
+        notesFolder: () => kit.folderOf('note'),
+        fresh,
+        log,
+      });
+      flow.attach();
+      this.registerEvent(this.app.vault.on('modify', (file) => flow.onModify(file)));
+      this.register(() => flow.detach());
     });
   }
 
@@ -96,9 +192,19 @@ export default class CanvasesPlugin extends Plugin {
   /* The minimap setting, flipped from the zoom flyout, the M key or the
      command; every open canvas follows. */
   async toggleMinimap(): Promise<void> {
-    this.settings = { ...this.settings, minimap: !this.settings.minimap };
-    await this.saveSettings();
-    this.applySettings();
+    /* 1.2.6: on a narrow pane the minimap hides by itself, and M shows or
+       hides it in that view only; on a wide pane it flips the setting. */
+    const before = this.registry.active()?.minimap ?? null;
+    const next = minimapToggle({ setting: this.settings.minimap, narrow: before?.isNarrow() ?? false, override: before?.shownByOverride ?? null });
+    if (next.setting !== this.settings.minimap) {
+      this.settings = { ...this.settings, minimap: next.setting };
+      await this.saveSettings();
+      this.applySettings();
+    }
+    const after = this.registry.active()?.minimap ?? null;
+    if (!after) return;
+    if (after !== before) after.setOverride(after.isNarrow() ? true : null);
+    else after.setOverride(next.override);
   }
 
   /* After a settings change: every open canvas and note follows. */
@@ -186,9 +292,10 @@ export default class CanvasesPlugin extends Plugin {
       icon: 'scaling',
       checkCallback: (checking) => {
         const binding = this.registry.active();
-        const node = binding?.shapes?.selectedShaped() ?? null;
-        if (!binding?.shapes || !node) return false;
-        if (!checking) binding.shapes.fitToText(node);
+        /* Every shaped card in the selection (1.8.0); the row evens out. */
+        const nodes = binding?.shapes?.selectedShapedAll() ?? [];
+        if (!binding?.shapes || nodes.length === 0) return false;
+        if (!checking) binding.shapes.fitAll(nodes);
         return true;
       },
     });
@@ -211,6 +318,46 @@ export default class CanvasesPlugin extends Plugin {
         const binding = this.registry.active();
         if (!binding?.ink) return false;
         if (!checking) binding.ink.undoLast();
+        return true;
+      },
+    });
+    const objects = (checking: boolean, run: (o: NonNullable<ReturnType<CanvasRegistry['active']>>['objects'] & object) => void): boolean => {
+      const binding = this.registry.active();
+      const o = binding?.objects;
+      if (!o || binding.canvas.readonly) return false;
+      if (!checking) run(o);
+      return true;
+    };
+    this.addCommand({
+      id: 'create-here',
+      name: 'Create here…',
+      icon: 'square-plus',
+      checkCallback: (checking) =>
+        objects(checking, (o) => {
+          const box = this.registry.active()?.canvas.getViewportBBox();
+          if (box) o.openCreateMenu({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, null);
+        }),
+    });
+    this.addCommand({
+      id: 'link-selected-cards',
+      name: 'Link selected cards',
+      icon: 'link',
+      checkCallback: (checking) => objects(checking, (o) => void o.linkSelected()),
+    });
+    this.addCommand({
+      id: 'canvas-belongs-to-project',
+      name: 'This canvas belongs to a project…',
+      icon: 'folder-kanban',
+      checkCallback: (checking) => objects(checking, (o) => void o.chooseCanvasProject()),
+    });
+    this.addCommand({
+      id: 'turn-step-into',
+      name: 'Turn this step into…',
+      icon: 'square-check',
+      checkCallback: (checking) => {
+        const o = this.registry.active()?.objects;
+        if (!o || !o.selectedStep()) return false;
+        if (!checking) void o.turnSelectedStep();
         return true;
       },
     });
@@ -270,6 +417,11 @@ export default class CanvasesPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file, source) => {
         if (source !== 'canvas-menu' || !(file instanceof TFile)) return;
+        densify(menu);
+        /* Obsidian adds its own "Open in new tab" to a Markdown note's card
+           before this event; the plugin's goes only where it is missing
+           (1.2.0: the item was listed twice). */
+        const openInTab = needsOpenInNewTab(menuItems(menu), file.extension);
         menu.addItem((item) =>
           item
             .setSection('open')
@@ -277,13 +429,15 @@ export default class CanvasesPlugin extends Plugin {
             .setIcon('panel-right')
             .onClick(() => void openInRightSidebar(this.app, file)),
         );
-        menu.addItem((item) =>
-          item
-            .setSection('open')
-            .setTitle('Open in new tab')
-            .setIcon('maximize-2')
-            .onClick(() => void openInNewTab(this.app, file)),
-        );
+        if (openInTab) {
+          menu.addItem((item) =>
+            item
+              .setSection('open')
+              .setTitle(OPEN_IN_NEW_TAB)
+              .setIcon('maximize-2')
+              .onClick(() => void openInNewTab(this.app, file)),
+          );
+        }
       }),
     );
   }

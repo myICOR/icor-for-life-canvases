@@ -1,0 +1,1780 @@
+/* ICOR for Life - Canvases
+ *
+ * The ink overlay and its draw surface, the toolbar and pill on a note
+ * card, and the rows of the sidebar view and the note footer. Every rule
+ * sits on the icor-canvases- prefix and every value comes from Obsidian's
+ * own variables; the ink controls carry the canvas's own control classes
+ * and take their look from the theme. */
+
+/* Ink overlay: inside the canvas's transformed layer, like its edges. */
+.icor-canvases-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--text-normal);
+  z-index: 9000;
+}
+
+.icor-canvases-ink-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icor-canvases-ink-color-1 {
+  stroke: var(--canvas-color-1);
+  color: var(--canvas-color-1);
+}
+
+.icor-canvases-ink-color-2 {
+  stroke: var(--canvas-color-2);
+  color: var(--canvas-color-2);
+}
+
+.icor-canvases-ink-color-3 {
+  stroke: var(--canvas-color-3);
+  color: var(--canvas-color-3);
+}
+
+.icor-canvases-ink-color-4 {
+  stroke: var(--canvas-color-4);
+  color: var(--canvas-color-4);
+}
+
+.icor-canvases-ink-color-5 {
+  stroke: var(--canvas-color-5);
+  color: var(--canvas-color-5);
+}
+
+.icor-canvases-ink-color-6 {
+  stroke: var(--canvas-color-6);
+  color: var(--canvas-color-6);
+}
+
+/* The colour control shows its colour on the icon; the width control
+   shows its width on the icon's line. */
+.icor-canvases-ink-color svg {
+  fill: currentColor;
+}
+
+.icor-canvases-ink-width-thin svg {
+  stroke-width: 1.5;
+}
+
+.icor-canvases-ink-width-medium svg {
+  stroke-width: 2.5;
+}
+
+.icor-canvases-ink-width-thick svg {
+  stroke-width: 3.5;
+}
+
+/* A group's label keeps its screen size once the canvas is zoomed out
+   past the breakpoint where core hides card labels: the square of the
+   zoom multiplier is the inverse of the scale. The class on the wrapper
+   is the plugin's; the label is core's. */
+.icor-canvases-wrapper.mod-zoomed-out .canvas-group-label {
+  transform: translate(0, -100%) scale(calc(var(--zoom-multiplier) * var(--zoom-multiplier)));
+  max-width: none;
+}
+
+/* Obsidian's empty-canvas hint ("Drag from below or double click…"),
+   quiet: core draws it large, in the accent colour on an accent tint, so
+   under INKLINE it read as the marker and competed with the ink. Small,
+   faint, no box. Hidden as soon as the canvas has ink or a card: core
+   counts cards only, so on an ink-only canvas it stayed over the drawing
+   (release qualification I1, 2026-12-02). */
+.icor-canvases-wrapper .canvas-placeholder-message {
+  background: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.icor-canvases-wrapper.icor-canvases-has-content .canvas-placeholder-message {
+  display: none;
+}
+
+/* The controls column on the left edge (the toolbar side), by setting.
+   Scoped to the wrapper class the plugin adds, so unloading the plugin
+   restores the canvas's own layout; the top offset and spacing are the
+   canvas's own. */
+.icor-canvases-wrapper.icor-canvases-controls-left .canvas-controls {
+  inset-inline-end: auto;
+  inset-inline-start: var(--size-4-2);
+}
+
+/* The bottom card menu, moved into the controls column: core's element
+   with its drag handlers, laid out as a group. */
+.icor-canvases-wrapper .icor-canvases-card-menu {
+  position: static;
+  transform: none;
+  flex-direction: column;
+  align-items: stretch;
+  bottom: auto;
+  left: auto;
+  box-shadow: var(--input-shadow);
+}
+
+.icor-canvases-wrapper .icor-canvases-card-menu .canvas-card-menu-button {
+  padding: var(--size-4-2);
+  --icon-size: var(--icon-m);
+  --icon-stroke: var(--icon-m-stroke-width);
+}
+
+/* Inside the column the moved buttons behave like the other control
+   items: no lift on hover (core's bottom-bar animation), the column's
+   hover colours. Scoped to the moved element, so nothing applies once
+   the plugin is off. */
+.icor-canvases-wrapper .icor-canvases-card-menu .canvas-card-menu-button.mod-draggable:hover svg,
+.icor-canvases-wrapper .icor-canvases-card-menu .canvas-card-menu-button.mod-draggable svg {
+  transform: none;
+  filter: none;
+  transition: none;
+}
+
+.icor-canvases-wrapper .icor-canvases-card-menu .canvas-card-menu-button:hover {
+  color: var(--text-normal);
+  background-color: var(--interactive-hover);
+}
+
+/* The emptied zoom group in the column: hidden, its element kept. */
+.icor-canvases-wrapper .icor-canvases-zoom-source {
+  display: none;
+}
+
+/* The zoom bar, bottom right: fit, zoom out, the percentage, zoom in.
+   Both it and the minimap sit above Obsidian's status bar, whose height
+   the registry measures onto the wrapper (zero when it is hidden). */
+.icor-canvases-zoom-bar {
+  position: absolute;
+  right: var(--size-4-2);
+  bottom: calc(var(--size-4-2) + var(--icor-canvases-status-bar-height));
+  z-index: var(--layer-cover);
+  font-size: var(--font-ui-medium);
+}
+
+.icor-canvases-zoom-group {
+  flex-direction: row;
+}
+
+.icor-canvases-zoom-percent {
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+  min-width: var(--size-4-12);
+  color: var(--text-muted);
+}
+
+.icor-canvases-zoom-percent:hover,
+.icor-canvases-zoom-percent:focus-visible {
+  color: var(--text-normal);
+}
+
+/* The minimap, above the zoom bar. */
+.icor-canvases-minimap {
+  position: absolute;
+  right: var(--size-4-2);
+  /* 1.8.0: 16 px more air above the zoom bar; at 13 px the two panels'
+     borders read as a doubled line (INKLINERL rule 16). */
+  bottom: calc(var(--size-4-2) * 2 + var(--size-4-8) + var(--size-4-2) + var(--size-4-4) + var(--icor-canvases-status-bar-height));
+  width: calc(var(--size-4-1) * 50);
+  height: calc(var(--size-4-1) * 32.5);
+  z-index: var(--layer-cover);
+  border-radius: var(--radius-m);
+  border: var(--border-width) solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  box-shadow: var(--input-shadow);
+  overflow: hidden;
+  cursor: var(--cursor);
+  touch-action: none;
+}
+
+.icor-canvases-minimap-nodes,
+.icor-canvases-minimap-view {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.icor-canvases-flyout-list {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: calc(var(--size-4-1) * 45);
+}
+
+.icor-canvases-flyout-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-2-2) var(--size-4-2);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-flyout-row:hover,
+.icor-canvases-flyout-row:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-flyout-row.is-active {
+  /* 1.4.1 (INKLINERL rule 1): the active row by its fill, never in the accent (INKLINE's accent is the one marker) */
+  color: var(--text-normal);
+  background-color: var(--background-modifier-active-hover);
+}
+
+.icor-canvases-flyout-row-label {
+  flex: 1;
+}
+
+/* The row's key is the kit's quiet cap (ICOR kit 1.3.0, ICOR-33), seen on
+   the row under the pointer or the keyboard only: never one key per row.
+   Hidden, not removed, so the list keeps its width. */
+.icor-canvases-flyout-row-hint {
+  visibility: hidden;
+}
+
+.icor-canvases-flyout-row:hover .icor-canvases-flyout-row-hint,
+.icor-canvases-flyout-row:focus-visible .icor-canvases-flyout-row-hint {
+  visibility: visible;
+}
+
+.icor-canvases-flyout-row-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  display: block;
+  color: var(--text-muted);
+}
+
+.icor-canvases-flyout-divider {
+  height: var(--border-width);
+  margin: var(--size-2-1) 0;
+  background-color: var(--background-modifier-border);
+}
+
+/* "Export as image" captures the wrapper under is-screenshotting and hides
+   only core's own controls; the plugin's chrome hides with them. Ink and
+   shapes stay: they are content. */
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-breadcrumb,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-node,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-minimap,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-zoom-bar,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-overflow,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-frame {
+  display: none;
+}
+
+/* The breadcrumb of a nested canvas: the top corner away from the
+   controls column, untransformed, above the cards and under nothing. */
+.icor-canvases-breadcrumb {
+  position: absolute;
+  top: var(--size-4-2);
+  left: var(--size-4-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-2);
+  z-index: var(--layer-cover);
+}
+
+.icor-canvases-wrapper.icor-canvases-controls-left .icor-canvases-breadcrumb {
+  left: auto;
+  right: var(--size-4-2);
+  justify-content: flex-end;
+}
+
+.icor-canvases-breadcrumb-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-2-1) var(--size-4-2);
+  border-radius: var(--radius-l);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+  box-shadow: var(--shadow-s);
+  cursor: var(--cursor);
+  white-space: nowrap;
+}
+
+.icor-canvases-breadcrumb-item:hover,
+.icor-canvases-breadcrumb-item:focus-visible {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-breadcrumb-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  display: block;
+}
+
+/* Flyouts: the canvas's own submenu look (the borrowed class carries the
+   border, background and shadow), fixed in the window at the anchor's
+   rectangle, above the canvas controls (--layer-cover) and its menu. */
+.canvas-submenu.icor-canvases-flyout {
+  position: fixed;
+  z-index: var(--layer-menu);
+  top: var(--icor-canvases-flyout-top);
+  left: var(--icor-canvases-flyout-left);
+  right: auto;
+  bottom: auto;
+  transform: none;
+}
+
+.icor-canvases-flyout-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--icor-canvases-flyout-columns), auto);
+  gap: var(--size-2-1);
+}
+
+/* The default ink colour is the text colour. */
+.icor-canvases-swatch-default {
+  --canvas-color: var(--text-normal);
+}
+
+.icor-canvases-swatch:focus-visible {
+  box-shadow: 0 0 0 var(--size-2-1) var(--background-modifier-border-focus);
+}
+
+.icor-canvases-width-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-4-8);
+  height: var(--size-4-8);
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-width-option:hover,
+.icor-canvases-width-option:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-width-option.is-active {
+  background-color: var(--background-modifier-active-hover);
+}
+
+.icor-canvases-width-preview {
+  width: var(--icon-l);
+  height: var(--icon-l);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+/* The draw surface: over the cards, under the controls, only while a pen
+   mode is on. */
+.icor-canvases-ink-surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.icor-canvases-ink-surface.is-erasing {
+  cursor: cell;
+}
+
+/* The hand tool's surface: over the cards, under the controls; a drag
+   pans. */
+.icor-canvases-hand-surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  cursor: grab;
+  touch-action: none;
+}
+
+.icor-canvases-hand-surface.is-panning {
+  cursor: grabbing;
+}
+
+/* The note card toolbar and pill: hidden until the card is hovered or
+   selected, and while the canvas is zoomed far out. */
+.icor-canvases-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+
+.canvas-node:hover .icor-canvases-node,
+.canvas-node.is-selected .icor-canvases-node,
+.canvas-node.is-focused .icor-canvases-node {
+  opacity: 1;
+}
+
+.canvas-wrapper.mod-zoomed-out .icor-canvases-node,
+.canvas-node.is-dragging .icor-canvases-node {
+  opacity: 0;
+}
+
+/* Scaled by the inverse zoom the way core scales a card's label, so the
+   buttons keep their screen size while the card zooms. 1.2.1 (INKLINER
+   review #4): the bar sits 8 px above the card, at its right end, so it
+   never covers a task's checkbox or a card's title; core's file-name
+   label keeps the left end and gives the bar room while it shows. */
+.icor-canvases-node-toolbar {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--size-4-2) * var(--zoom-multiplier));
+  display: flex;
+  gap: var(--size-2-1);
+  pointer-events: auto;
+  transform: scale(var(--zoom-multiplier));
+  transform-origin: bottom right;
+}
+
+.canvas-node:hover:has(> .icor-canvases-node) > .canvas-node-label,
+.canvas-node.is-selected:has(> .icor-canvases-node) > .canvas-node-label,
+.canvas-node.is-focused:has(> .icor-canvases-node) > .canvas-node-label {
+  max-width: calc(100% / var(--zoom-multiplier) - var(--size-4-8) * 2);
+}
+
+/* The card's own tooltips (1.2.1, review #4): dark like the panels, one
+   step above the canvas, a 1 px hairline, no arrow; placed beside or
+   above what they name, never over the card's words. */
+.tooltip.icor-canvases-tooltip {
+  background-color: var(--background-secondary);
+  color: var(--text-normal);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  box-shadow: none;
+}
+
+.tooltip.icor-canvases-tooltip .tooltip-arrow {
+  display: none;
+}
+
+.icor-canvases-node-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--size-2-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-s);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-node-button:hover,
+.icor-canvases-node-button:focus-visible {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-node-button svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  pointer-events: none;
+}
+
+.icor-canvases-node-pill {
+  position: absolute;
+  right: var(--size-4-2);
+  top: var(--size-4-2);
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-2-1) var(--size-4-2);
+  border-radius: var(--radius-l);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+  box-shadow: var(--shadow-s);
+  cursor: var(--cursor);
+  pointer-events: auto;
+  white-space: nowrap;
+  transform: scale(var(--zoom-multiplier));
+  transform-origin: top right;
+}
+
+.icor-canvases-node-pill:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-node-pill-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+/* The Backlinks pane section and the note footer share the rows. The
+   section's header carries the pane's own header classes; only the body
+   needs a rule, so its rows align with the pane's results. */
+.icor-canvases-backlinks-body .icor-canvases-canvas {
+  margin-bottom: var(--size-4-2);
+}
+
+.icor-canvases-backlinks-body .icor-canvases-empty {
+  padding: var(--size-2-1) var(--size-4-2);
+}
+
+.icor-canvases-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.icor-canvases-canvas {
+  margin-bottom: var(--size-4-3);
+}
+
+.icor-canvases-canvas-title {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  padding: var(--size-2-1) var(--size-2-2);
+  border-radius: var(--radius-s);
+  font-weight: var(--font-medium);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-canvas-title:hover,
+.icor-canvases-canvas-title:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-canvas-icon svg,
+.icor-canvases-row-direction svg,
+.icor-canvases-row-kind svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  display: block;
+}
+
+.icor-canvases-canvas-icon,
+.icor-canvases-row-kind {
+  color: var(--text-muted);
+}
+
+.icor-canvases-canvas-group {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  margin-left: var(--size-4-4);
+  padding: var(--size-2-1) var(--size-2-2);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  cursor: var(--cursor);
+  width: fit-content;
+}
+
+.icor-canvases-canvas-group:hover,
+.icor-canvases-canvas-group:focus-visible {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.icor-canvases-canvas-group-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  display: block;
+}
+
+.icor-canvases-rows {
+  padding-left: var(--size-4-4);
+}
+
+.icor-canvases-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  padding: var(--size-2-1) var(--size-2-2);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small);
+  cursor: var(--cursor);
+  min-width: 0;
+}
+
+.icor-canvases-row:hover,
+.icor-canvases-row:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-row.is-empty {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.icor-canvases-row.is-empty:hover {
+  background-color: transparent;
+}
+
+.icor-canvases-row-direction {
+  color: var(--text-muted);
+}
+
+.icor-canvases-row-direction.is-out {
+  /* 1.4.1 (INKLINERL rules 1 and 9): the arrow's direction says it; no accent colour (it was the marker under INKLINE) */
+  color: var(--text-muted);
+}
+
+.icor-canvases-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icor-canvases-row-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The footer under a note, next to the backlinks block. */
+/* Padding, not margin, above the rule: reading view measures the last
+   section up to this block's offset, and a margin would drift the
+   section's virtual height. */
+.icor-canvases-footer {
+  border-top: var(--border-width) solid var(--background-modifier-border);
+  padding-top: var(--size-4-3);
+  padding-bottom: var(--size-4-3);
+}
+
+.icor-canvases-footer-heading {
+  margin-top: 0;
+}
+
+.icor-canvases-footer-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  cursor: var(--cursor);
+  width: fit-content;
+  padding: var(--size-2-1) 0;
+}
+
+.icor-canvases-footer-chevron svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  transition: transform var(--anim-duration-fast) var(--anim-motion-smooth);
+}
+
+.icor-canvases-footer.is-collapsed .icor-canvases-footer-chevron svg {
+  transform: rotate(-90deg);
+}
+
+.icor-canvases-footer-count {
+  font-weight: var(--font-normal);
+  color: var(--text-faint);
+}
+
+.icor-canvases-footer .icor-canvases-list {
+  padding-top: var(--size-2-2);
+}
+
+/* Shapes on a text card. The attribute sits on the card's element. The
+   shape is drawn behind the content: the rectangle and the rounded
+   rectangle as the container's ::before box, every other shape as an SVG
+   layer (a 0 to 100 box stretched to the card, fill plus a non-scaling
+   stroke) that is the card's first child, so nothing is ever clipped
+   and nothing is cut by a mask. The container goes transparent and its
+   content is inset into the shape's inscribed rectangle by a per-shape
+   padding table on the card's own size variables, and centred. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] > .canvas-node-container {
+  background-color: transparent;
+  border-color: transparent;
+  border-width: 0;
+  box-shadow: none;
+  justify-content: center;
+  text-align: center;
+}
+
+/* ---------- 1.8.0: the INKLINERL process look (7 Dec 2026) ----------
+   "The shapes with text look awful": thin grey outlines over the canvas's
+   own black read as a wireframe. A process is now one calm drawing: every
+   shape on a quiet surface a step above the canvas, outlined at 1.5 px in
+   the same token as the lines between shapes (the theme's rest line, 60
+   percent of the text colour), a start and an end (the ellipse, the
+   circle) in the stronger text-2 so they read as the ends; a card the
+   member coloured takes its colour as the outline and a 14 percent tint
+   of it as the fill. No shadow: a shape lies on the canvas, it does not
+   float (rule 18). The stroke is a screen width (the zoom multiplier). */
+.icor-canvases-wrapper {
+  --icor-canvases-line: var(--ink-line-rest, var(--text-faint));
+  --icor-canvases-line-strong: var(--ik-text-2, var(--text-muted));
+  --icor-canvases-shape-surface: var(--ik-surface-2, var(--background-secondary));
+  --icor-canvases-line-width: calc(var(--border-width) * 1.5);
+}
+
+.theme-light .icor-canvases-wrapper {
+  --icor-canvases-shape-surface: var(--ik-surface, var(--background-secondary));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] {
+  --icor-canvases-outline: var(--icor-canvases-line);
+  --icor-canvases-surface: var(--icor-canvases-shape-surface);
+  --icor-canvases-sw: calc(var(--icor-canvases-stroke-width, 1.5) * var(--zoom-multiplier, 1) * var(--border-width));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="ellipse"],
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="circle"] {
+  --icor-canvases-outline: var(--icor-canvases-line-strong);
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape].is-themed {
+  --icor-canvases-outline: var(--canvas-color);
+  --icor-canvases-surface: color-mix(in srgb, var(--canvas-color) 14%, var(--icor-canvases-shape-surface));
+}
+
+/* The words: the theme's UI font at one size (15, INKLINE's reading
+   size), medium weight, a 1.3 line, lines balanced so no word hangs
+   alone; core's own 16 px side padding inside the preview goes, the
+   inset table below is the only room (it doubled it and cut "9:00" off
+   "Monday 9:00"). In canvas units, so the words scale with the card. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view {
+  padding: 0;
+  font-family: var(--font-interface);
+  font-size: var(--ik-t-read, var(--font-ui-medium));
+  font-weight: var(--font-medium);
+  line-height: var(--line-height-tight);
+}
+
+/* Balanced lines where the engine has them (Obsidian's has). */
+@supports (text-wrap: balance) {
+  .icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view {
+    text-wrap: balance;
+  }
+}
+
+/* The same type while the words are written (the editor's own document). */
+html.icor-canvases-in-shaped .cm-content,
+html.icor-canvases-in-shaped .cm-line {
+  font-family: var(--font-interface);
+  font-size: var(--ik-t-read, var(--font-ui-medium));
+  font-weight: var(--font-medium);
+  line-height: var(--line-height-tight);
+}
+
+/* The box shapes: the layer is the container's ::before. Its border
+   width and style are the outline style; the colour is the outline's.
+   The border is inside the box (border-box), so the outline's outer edge
+   is the card's edge, where a line's arrowhead ends. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rectangle"] > .canvas-node-container::before,
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rounded"] > .canvas-node-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-width: calc(var(--border-width) * var(--icor-canvases-stroke-width, 1.5) * var(--zoom-multiplier));
+  border-style: var(--icor-canvases-stroke-style, solid);
+  border-color: var(--icor-canvases-outline);
+  background-color: var(--icor-canvases-fill, var(--icor-canvases-surface));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rectangle"] > .canvas-node-container::before,
+.icor-canvases-shape-preview[data-icor-canvases-shape="rectangle"] > .icor-canvases-shape-preview-box {
+  border-radius: 0;
+}
+
+/* A step is a rounded rectangle with the cards' own radius (14 in
+   INKLINE, the theme's --radius-m, as core's card container). */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rounded"] > .canvas-node-container::before,
+.icor-canvases-shape-preview[data-icor-canvases-shape="rounded"] > .icor-canvases-shape-preview-box {
+  border-radius: var(--radius-m);
+}
+
+/* The drawn shapes: the SVG layer behind the container. The stroke's
+   width and dash follow the zoom multiplier the way the box shapes'
+   border does (non-scaling-stroke cancels the box stretch, not core's
+   zoom transform). 1.8.0: the layer sits half a stroke inside the card,
+   so the stroke's outer edge is the card's edge, like the box shapes'
+   border, and an arrowhead ends on it, not in it. */
+.icor-canvases-shape-layer {
+  position: absolute;
+  left: calc(var(--icor-canvases-sw) / 2);
+  top: calc(var(--icor-canvases-sw) / 2);
+  width: calc(100% - var(--icor-canvases-sw));
+  height: calc(100% - var(--icor-canvases-sw));
+  overflow: visible;
+  pointer-events: none;
+}
+
+.icor-canvases-shape-layer > * {
+  fill: var(--icor-canvases-fill, var(--icor-canvases-surface));
+  stroke: var(--icor-canvases-outline);
+  stroke-width: var(--icor-canvases-sw);
+  stroke-dasharray: calc(var(--icor-canvases-dash-a, 0) * var(--zoom-multiplier, 1)) calc(var(--icor-canvases-dash-b, 0) * var(--zoom-multiplier, 1));
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.icor-canvases-shape-preview-svg > * {
+  fill: var(--background-primary);
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Core tints a coloured card's content box at 7 percent of its colour
+   (1.13.7, .is-themed .canvas-node-content) and borders its container;
+   on a shaped card only the shape layer carries colour. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape].is-themed > .canvas-node-container > .canvas-node-content,
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] > .canvas-node-container > .canvas-node-content {
+  background-color: transparent;
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape].is-themed > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-selected[data-icor-canvases-shape].is-themed > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-focused[data-icor-canvases-shape].is-themed > .canvas-node-container {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* The content sits above the layer. 1.8.0: with no margin of its own;
+   a theme's embed margin (INKLINE gives .markdown-embed 1em above and
+   below) took 30 px out of a shape's inset box and cut its words. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] > .canvas-node-container > .canvas-node-content {
+  position: relative;
+  margin: 0;
+}
+
+/* Centred text: the preview's own spacers grow equally, the editor's
+   embed content centres its column. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::before,
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view::after {
+  max-height: none;
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view > .markdown-preview-sizer {
+  flex: 0 0 auto;
+}
+
+/* 1.8.0: core gives the sizer an inline min-height it measured when it
+   rendered, often taller than the words once the shape's type applies;
+   the words sat at the top of that box, above the shape's middle. The
+   sizer centres its words and the view centres the sizer, overflowing
+   evenly when it is taller, so the words sit in the middle either way. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view {
+  justify-content: center;
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content > .markdown-preview-view > .markdown-preview-sizer {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape] .canvas-node-content.markdown-embed > .markdown-embed-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+}
+
+/* The editor of a styled card is an iframe with its own document, which
+   receives this stylesheet; the plugin marks its root element when
+   editing starts (the body's classes are rebuilt by core's relay). No
+   background of its own over the fill, and the card's text colour (set
+   on the root from the card) for the text and the caret. */
+html.icor-canvases-in-shape body {
+  background-color: transparent;
+  --text-normal: var(--icor-canvases-editor-text);
+  --caret-color: var(--icor-canvases-editor-text);
+  color: var(--icor-canvases-editor-text);
+}
+
+html.icor-canvases-in-shape .markdown-source-view,
+html.icor-canvases-in-shape .cm-editor,
+html.icor-canvases-in-shape .cm-scroller {
+  background-color: transparent;
+}
+
+/* The insets: the content sits in each shape's inscribed rectangle plus
+   12 px of room (14 in the ellipse) on every side, so no word comes
+   closer than 12 px to the outline (1.8.0; INSETS in
+   src/canvas/shapeModel.ts is this table point for point and the tests
+   read both). */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rectangle"] > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="rounded"] > .canvas-node-container {
+  padding: var(--size-4-3);
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="ellipse"] > .canvas-node-container {
+  padding: calc(var(--canvas-node-height) * 0.1464466 + var(--size-4-3) + var(--size-2-1)) calc(var(--canvas-node-width) * 0.1464466 + var(--size-4-3) + var(--size-2-1));
+}
+
+/* A circle is drawn on the largest square that fits the card, centred;
+   the text sits in that square's inscribed square, 12 px inside it. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="circle"] > .icor-canvases-shape-layer {
+  width: calc(min(var(--canvas-node-width), var(--canvas-node-height)) - var(--icor-canvases-sw));
+  height: calc(min(var(--canvas-node-width), var(--canvas-node-height)) - var(--icor-canvases-sw));
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="circle"] > .canvas-node-container {
+  padding: calc((var(--canvas-node-height) - min(var(--canvas-node-width), var(--canvas-node-height)) * 0.7071068) / 2 + var(--size-4-3)) calc((var(--canvas-node-width) - min(var(--canvas-node-width), var(--canvas-node-height)) * 0.7071068) / 2 + var(--size-4-3));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="diamond"] > .canvas-node-container {
+  padding: calc(var(--canvas-node-height) * 0.25 + var(--size-4-3)) calc(var(--canvas-node-width) * 0.25 + var(--size-4-3));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="triangle"] > .canvas-node-container {
+  padding: calc(var(--canvas-node-height) * 0.5 + var(--size-4-3)) calc(var(--canvas-node-width) * 0.25 + var(--size-4-3)) var(--size-4-3);
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="parallelogram"] > .canvas-node-container {
+  padding: var(--size-4-3) calc(var(--canvas-node-width) * 0.2 + var(--size-4-3));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="bubble"] > .canvas-node-container {
+  padding: var(--size-4-3) var(--size-4-3) calc(var(--canvas-node-height) * 0.25 + var(--size-4-3));
+}
+
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape="star"] > .canvas-node-container {
+  padding: calc(var(--canvas-node-height) * 0.35 + var(--size-4-3)) calc(var(--canvas-node-width) * 0.39 + var(--size-4-3)) calc(var(--canvas-node-height) * 0.38 + var(--size-4-3));
+}
+
+/* The text colour, only on cards that carry one; and the contrast
+   fallback for a filled card without one: dark or light text from the
+   fill's luminance, chosen once when the card is applied. Headings and
+   the caret follow the same variable. */
+.icor-canvases-wrapper .canvas-node.icor-canvases-texted > .canvas-node-container {
+  --text-normal: var(--icor-canvases-text);
+  --h1-color: var(--icor-canvases-text);
+  --h2-color: var(--icor-canvases-text);
+  --h3-color: var(--icor-canvases-text);
+  --h4-color: var(--icor-canvases-text);
+  --h5-color: var(--icor-canvases-text);
+  --h6-color: var(--icor-canvases-text);
+  --caret-color: var(--icor-canvases-text);
+  color: var(--icor-canvases-text);
+}
+
+/* No Obsidian token is theme-independent here: --text-on-accent and its
+   inverse, and even --mono-rgb-0 and --mono-rgb-100, flip between the
+   light and the dark theme. The contrast colour must not, so it is the
+   one literal in this stylesheet: black on a light fill, white on a
+   dark one. */
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-dark > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-dark > .icor-canvases-shape-label {
+  --icor-canvases-contrast: black;
+}
+
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-light > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-light > .icor-canvases-shape-label {
+  --icor-canvases-contrast: white;
+}
+
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-dark > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.icor-canvases-contrast-light > .canvas-node-container {
+  --text-normal: var(--icor-canvases-contrast);
+  --h1-color: var(--icor-canvases-contrast);
+  --h2-color: var(--icor-canvases-contrast);
+  --h3-color: var(--icor-canvases-contrast);
+  --h4-color: var(--icor-canvases-contrast);
+  --h5-color: var(--icor-canvases-contrast);
+  --h6-color: var(--icor-canvases-contrast);
+  --caret-color: var(--icor-canvases-contrast);
+  color: var(--icor-canvases-contrast);
+}
+
+/* The bounding frame of a shaped card: the rectangle core resizes from,
+   over the shape and under core's connector dots (which live on the
+   interaction layer above every card). It takes no pointer: core's
+   resizers do the work. 1.8.0 (INKLINERL, feedback: "the blue selection
+   glow is off-brand"): the frame draws no line of its own any more (a
+   second rectangle around an ellipse or a diamond doubled the outline);
+   a selected shape is its own outline in the text colour plus the four
+   corner discs where core resizes it, in the same colour. The marker
+   stays the active tool's (rule 1). Discs keep their screen size across
+   zoom. */
+.icor-canvases-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Three looks, each a different token: at rest the line token (60
+   percent; Obsidian's faint text without the theme), hovered the focus
+   grey (70 percent; muted text), selected INKLINE's focus look, the text
+   colour itself (--ik-text; normal text), half a pixel heavier and with
+   the four corner discs, which only a selection shows. */
+.icor-canvases-wrapper .canvas-node[data-icor-canvases-shape]:hover {
+  --icor-canvases-outline: var(--ik-focus, var(--text-muted));
+}
+
+.icor-canvases-wrapper .canvas-node.is-selected[data-icor-canvases-shape],
+.icor-canvases-wrapper .canvas-node.is-focused[data-icor-canvases-shape] {
+  --icor-canvases-outline: var(--ik-text, var(--text-normal));
+  --icor-canvases-sw: calc((var(--icor-canvases-stroke-width, 1.5) + 0.5) * var(--zoom-multiplier, 1) * var(--border-width));
+}
+
+.icor-canvases-wrapper .canvas-node.is-selected[data-icor-canvases-shape="rectangle"] > .canvas-node-container::before,
+.icor-canvases-wrapper .canvas-node.is-selected[data-icor-canvases-shape="rounded"] > .canvas-node-container::before,
+.icor-canvases-wrapper .canvas-node.is-focused[data-icor-canvases-shape="rectangle"] > .canvas-node-container::before,
+.icor-canvases-wrapper .canvas-node.is-focused[data-icor-canvases-shape="rounded"] > .canvas-node-container::before {
+  border-width: calc(var(--border-width) * (var(--icor-canvases-stroke-width, 1.5) + 0.5) * var(--zoom-multiplier));
+}
+
+.icor-canvases-wrapper.mod-readonly .icor-canvases-frame,
+.icor-canvases-wrapper .canvas-node.is-dragging > .icor-canvases-frame {
+  display: none;
+}
+
+.icor-canvases-frame-handle {
+  position: absolute;
+  width: calc(var(--size-4-2) * var(--zoom-multiplier));
+  height: calc(var(--size-4-2) * var(--zoom-multiplier));
+  border-radius: 50%;
+  background-color: var(--canvas-background, var(--background-primary));
+  border: calc(var(--icor-canvases-line-width) * var(--zoom-multiplier)) solid var(--ik-text, var(--text-normal));
+  transform: translate(-50%, -50%);
+  display: none;
+}
+
+.icor-canvases-wrapper .canvas-node.is-selected > .icor-canvases-frame .icor-canvases-frame-handle,
+.icor-canvases-wrapper .canvas-node.is-focused > .icor-canvases-frame .icor-canvases-frame-handle {
+  display: block;
+}
+
+.icor-canvases-frame-handle[data-corner="topleft"] {
+  left: 0;
+  top: 0;
+}
+
+.icor-canvases-frame-handle[data-corner="topright"] {
+  left: 100%;
+  top: 0;
+}
+
+.icor-canvases-frame-handle[data-corner="bottomright"] {
+  left: 100%;
+  top: 100%;
+}
+
+.icor-canvases-frame-handle[data-corner="bottomleft"] {
+  left: 0;
+  top: 100%;
+}
+
+/* On touch, core's corner resizers are the hit areas; 24px at least. */
+.is-mobile .icor-canvases-wrapper .canvas-node-interaction-layer .canvas-node-resizer[data-resize="topright"],
+.is-mobile .icor-canvases-wrapper .canvas-node-interaction-layer .canvas-node-resizer[data-resize="bottomright"],
+.is-mobile .icor-canvases-wrapper .canvas-node-interaction-layer .canvas-node-resizer[data-resize="topleft"],
+.is-mobile .icor-canvases-wrapper .canvas-node-interaction-layer .canvas-node-resizer[data-resize="bottomleft"] {
+  width: var(--size-4-6);
+  height: var(--size-4-6);
+}
+
+/* The fill colour on a plain card that carries one (a shaped card's
+   layer reads the variable itself). */
+.icor-canvases-wrapper .canvas-node.icor-canvases-filled:not([data-icor-canvases-shape]) > .canvas-node-container {
+  background-color: var(--icor-canvases-fill);
+}
+
+/* The "..." pill at the bottom centre of the inset box when the text does
+   not fit: the card's text colour on the fill colour, so it reads on any
+   fill; core's content box is positioned already. */
+.icor-canvases-overflow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-l);
+  background-color: var(--icor-canvases-fill, var(--icor-canvases-surface, var(--background-primary)));
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Core's palette button on a shaped card, replaced by the Outline flyout. */
+.icor-canvases-hidden {
+  display: none;
+}
+
+/* The state swatches on the Outline and Fill buttons: a ring and a disc
+   in the current colour, through the canvas's own variable. */
+.icor-canvases-state-swatch {
+  display: block;
+  width: var(--icon-s);
+  height: var(--icon-s);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.icor-canvases-state-ring {
+  border: var(--size-2-1) solid var(--canvas-color);
+}
+
+.icor-canvases-state-disc {
+  background-color: var(--canvas-color);
+  border: var(--border-width) solid var(--background-modifier-border);
+}
+
+.icor-canvases-state-default {
+  --canvas-color: var(--background-modifier-border);
+}
+
+.icor-canvases-state-disc.icor-canvases-state-default {
+  --canvas-color: var(--background-primary);
+}
+
+.icor-canvases-state-none {
+  --canvas-color: var(--background-primary);
+  border-style: dashed;
+}
+
+/* The outline style flyout: two rows of line previews. */
+.icor-canvases-flyout-rows {
+  flex-direction: column;
+  gap: var(--size-2-2);
+}
+
+.icor-canvases-flyout-line {
+  display: flex;
+  gap: var(--size-2-1);
+}
+
+.icor-canvases-line-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-4-10);
+  height: var(--size-4-7);
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-line-option:hover,
+.icor-canvases-line-option:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-line-option.is-active {
+  background-color: var(--background-modifier-active-hover);
+}
+
+.icor-canvases-line-preview {
+  width: var(--size-4-8);
+  height: var(--size-4-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+/* The shape flyout: a small card per shape. */
+.icor-canvases-shape-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-4-10);
+  height: var(--size-4-9);
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+}
+
+.icor-canvases-shape-option:hover,
+.icor-canvases-shape-option:focus-visible {
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-shape-option.is-active {
+  background-color: var(--background-modifier-active-hover);
+}
+
+.icor-canvases-shape-preview {
+  position: relative;
+  width: var(--size-4-8);
+  height: var(--size-4-6);
+}
+
+.icor-canvases-shape-preview-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  border: var(--border-width) solid var(--text-muted);
+  border-radius: var(--radius-s);
+  background-color: var(--background-primary);
+}
+
+.icor-canvases-shape-preview-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  --canvas-color: var(--text-muted);
+  --icor-canvases-fill: var(--background-primary);
+  --icor-canvases-stroke-width: 1;
+  --zoom-multiplier: 1;
+}
+
+/* The circle previews round, on the preview's height. */
+.icor-canvases-shape-preview[data-icor-canvases-shape="circle"] > .icor-canvases-shape-preview-svg {
+  position: absolute;
+  left: 50%;
+  width: var(--size-4-6);
+  transform: translateX(-50%);
+}
+
+/* The colour flyouts: the card's own colour, and none. */
+.icor-canvases-swatch {
+  position: relative;
+}
+
+.icor-canvases-swatch-card {
+  --canvas-color: var(--background-modifier-border);
+}
+
+.icor-canvases-swatch-none {
+  --canvas-color: var(--background-primary);
+}
+
+.icor-canvases-swatch-none::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  width: 0;
+  height: 80%;
+  border-left: var(--border-width) solid var(--text-faint);
+  transform: rotate(45deg);
+}
+
+/* ---------- 1.1.0: real notes, tasks and projects on a canvas ---------- */
+
+/* The ink's picture card is for plain Obsidian; with the plugin on, the
+   live ink is drawn instead. */
+.icor-canvases-wrapper .canvas-node.icor-canvases-ink-card {
+  display: none;
+}
+
+/* A card that knows its type: the type's colour as a thin edge, light,
+   never a filled block (INKLINER). */
+.icor-canvases-typed > .canvas-node-container {
+  box-shadow: inset var(--size-2-1) 0 0 0 var(--icor-canvases-type-color, transparent);
+}
+
+.icor-canvases-object {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.icor-canvases-object:not(.icor-canvases-object-full) {
+  right: var(--size-4-2);
+  bottom: var(--size-4-2);
+}
+
+/* Tasks and projects: the card says what it is, on the card's own paper. */
+.icor-canvases-object.icor-canvases-object-full {
+  inset: var(--border-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+  padding: var(--size-4-3);
+  border-radius: var(--radius-m);
+  background-color: var(--background-primary);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.icor-canvases-object-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-2-1) var(--size-4-1);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+}
+
+.icor-canvases-object-icon {
+  display: inline-flex;
+  color: var(--icor-canvases-type-color, var(--text-muted));
+}
+
+.icor-canvases-object-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.icor-canvases-object-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+}
+
+.icor-canvases-object-title {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.icor-canvases-object-title.is-done,
+.icor-canvases-object-task.is-done .icor-canvases-object-task-title {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.icor-canvases-object-line {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+}
+
+.icor-canvases-object-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+  margin-top: var(--size-2-2);
+  overflow: hidden;
+}
+
+.icor-canvases-object-task {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+}
+
+.icor-canvases-object-task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icor-canvases-object-check {
+  flex: none;
+  margin: 0;
+  cursor: var(--cursor);
+}
+
+/* "Plan for <project>": the top centre of the canvas, calm. */
+.icor-canvases-project-chip {
+  position: absolute;
+  top: var(--size-4-2);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  padding: var(--size-2-1) var(--size-4-2);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+  z-index: var(--layer-cover);
+  cursor: var(--cursor);
+  white-space: nowrap;
+}
+
+.icor-canvases-project-chip:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-project-chip .icor-canvases-object-icon {
+  color: var(--text-muted);
+}
+
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-project-chip,
+.icor-canvases-wrapper.is-screenshotting .icor-canvases-object-check {
+  display: none;
+}
+
+/* The picker's rows: an icon and a note. */
+.icor-canvases-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+/* Line icons, as in ICOR Objects' @ menu (1.2.1, review #11): 16 px at a
+   1.5 stroke, a type's in its colour, the rest a neutral grey. No tile,
+   no chip. */
+.icor-canvases-choice-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.icor-canvases-choice.icor-canvases-choice-typed .icor-canvases-choice-icon {
+  color: var(--icor-canvases-choice-color, var(--text-muted));
+}
+
+.icor-canvases-choice-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  stroke-width: 1.5;
+}
+
+.icor-canvases-choice-note {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* A task, project, routine or habit card names itself; core's file-name
+   label above it would say it twice (with the Planner's id on a task)
+   and sat in the way of a connector arriving at the card's top (1.2.3,
+   INKLINER round 2, N2). */
+.icor-canvases-typed-task > .canvas-node-label,
+.icor-canvases-typed-project > .canvas-node-label,
+.icor-canvases-typed-compact > .canvas-node-label,
+.icor-canvases-typed:has(> .icor-canvases-object) > .canvas-node-label {
+  display: none;
+}
+/* 1.6.1 (final INKLINERL pass, rule 16): an object card (a Key Element, a goal) names itself too; core's label said
+   its name a second time over it, and at a small zoom sat on the card above (the My Life map) */
+
+/* Every other card's label sits 8 px above the card (core: 4), clear of
+   a connector's arrowhead at the card's edge. */
+.icor-canvases-wrapper .canvas-node > .canvas-node-label {
+  top: calc(-1 * var(--size-4-2) * var(--zoom-multiplier));
+}
+
+/* ---------- 1.2.3: selection in a neutral line, not the marker ----------
+   The marker is the active tool's alone on a canvas view (INKLINER rule
+   2): a selected card, the drag rectangle, the connection dots, the snap
+   guides and the touch resizers are a 1 px line at 70 percent grey.
+   Scoped to the plugin's canvases, so a theme fix can sit beside it. */
+.icor-canvases-wrapper .canvas-node.is-selected > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-focused > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-selected.is-dragging > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-focused.is-dragging > .canvas-node-container {
+  border-color: var(--text-muted);
+  box-shadow: none;
+}
+
+.icor-canvases-wrapper .canvas-node.is-selected[data-icor-canvases-shape] > .canvas-node-container,
+.icor-canvases-wrapper .canvas-node.is-focused[data-icor-canvases-shape] > .canvas-node-container {
+  border-color: transparent;
+}
+
+.icor-canvases-wrapper .canvas-selection {
+  border: var(--border-width) solid var(--text-muted);
+  background-color: var(--background-modifier-hover);
+}
+
+.icor-canvases-wrapper .canvas-selection.mod-group-selection {
+  border-color: var(--background-modifier-border);
+  background-color: transparent;
+}
+
+.icor-canvases-wrapper .canvas-node-connection-point::after {
+  background-color: var(--text-muted);
+}
+
+.icor-canvases-wrapper .canvas-snaps line {
+  stroke: var(--text-muted);
+}
+
+.icor-canvases-wrapper .canvas-snaps circle {
+  fill: var(--text-muted);
+}
+
+.is-mobile .icor-canvases-wrapper .canvas-node-interaction-layer .canvas-node-resizer {
+  border-color: var(--text-muted);
+}
+
+/* ---------- 1.8.0: lines between shapes (INKLINERL process look) ----------
+   1.5 px in the shapes' own line token, round caps; core keeps its hover
+   and focus widths (its rules are more specific). The arrowhead is a
+   plain fill with no stroke of its own, so its tip ends on the card's
+   edge, which is the outline's outer edge (the outline is drawn inside
+   the card), instead of a stroke's width inside the outline. A coloured
+   line keeps its colour. A line's label is a small pill on the line: the
+   UI font at 12 px, text-2, the canvas's own ground behind it and a
+   hairline around it, screen-sized at every zoom as core sizes it. */
+.icor-canvases-wrapper .canvas-edges path.canvas-display-path {
+  stroke-width: calc(var(--icor-canvases-line-width) * var(--zoom-multiplier));
+  stroke-linecap: round;
+}
+
+.icor-canvases-wrapper .canvas-edges > g:not(.is-themed) path.canvas-display-path {
+  stroke: var(--icor-canvases-line);
+}
+
+.icor-canvases-wrapper .canvas-edges > g:not(.is-themed) polygon.canvas-path-end {
+  fill: var(--icor-canvases-line);
+}
+
+.icor-canvases-wrapper .canvas-edges g polygon.canvas-path-end {
+  stroke-width: 0;
+}
+
+.icor-canvases-wrapper .canvas-path-label:not(.is-editing) {
+  font-family: var(--font-interface);
+  font-size: calc(var(--ik-t-meta, var(--font-ui-smaller)) * var(--zoom-multiplier));
+  font-weight: var(--font-medium);
+  line-height: var(--line-height-tight);
+  color: var(--ik-text-2, var(--text-muted));
+  padding: calc(var(--size-2-1) * var(--zoom-multiplier)) calc(var(--size-4-2) * var(--zoom-multiplier));
+  border-radius: calc(var(--radius-xl) * var(--zoom-multiplier));
+  background-color: var(--canvas-background, var(--background-primary));
+  border: calc(var(--border-width) * var(--zoom-multiplier)) solid var(--ik-border-2, var(--background-modifier-border));
+}
+
+/* A line too short for its label (src/canvas/edgeLabels.ts decides): the
+   pill moves off the line, above one that runs across, beside one that
+   runs up or down, 4 px clear of it, so it never covers the arrowhead. */
+.icor-canvases-wrapper .canvas-path-label-wrapper.icor-canvases-label-above > .canvas-path-label {
+  translate: 0 calc(-50% - var(--size-4-1) * var(--zoom-multiplier));
+}
+
+.icor-canvases-wrapper .canvas-path-label-wrapper.icor-canvases-label-beside > .canvas-path-label {
+  translate: calc(50% + var(--size-4-1) * var(--zoom-multiplier)) 0;
+}
+
+/* Narrower than the pill, the gap between the two cards has no place for
+   it: hidden until there is (a zoom in, a move). */
+.icor-canvases-wrapper .canvas-path-label-wrapper.icor-canvases-label-hidden:not(:focus-within) {
+  visibility: hidden;
+}
+
+/* ---------- 1.2.6: the selection bar folds when it does not fit ----------
+   The less-used actions (switch shape, outline style, fit to text, text
+   colour) go into the "⋯" at the bar's end while the bar is folded
+   (src/canvas/barFit.ts decides). */
+.canvas-menu .icor-canvases-bar-more {
+  display: none;
+}
+
+.canvas-menu.icor-canvases-bar-collapsed .icor-canvases-bar-extra {
+  display: none;
+}
+
+.canvas-menu.icor-canvases-bar-collapsed .icor-canvases-bar-more {
+  display: flex;
+}
+
+/* ---------- 1.2.6: the minimap on a narrow pane ----------
+   At most 200 x 130 (above); hidden below 800 px of canvas width unless
+   the member shows it with M (src/canvas/minimap.ts decides). */
+.icor-canvases-minimap.icor-canvases-minimap-off {
+  display: none;
+}
+
+/* ---------- 1.2.8: a shaped card keeps its words when zoomed far out ----------
+   Core draws no text card's words below its zoom threshold (only a "≡"
+   placeholder); a step shows its first line instead, one line with an
+   ellipsis, at a readable screen size, the way the plugin's object
+   cards keep their names. Hidden at any other zoom. */
+.icor-canvases-shape-label {
+  display: none;
+}
+
+.icor-canvases-wrapper.mod-zoomed-out .canvas-node[data-icor-canvases-shape] > .icor-canvases-shape-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: block;
+  padding: 0 var(--icor-canvases-label-side, calc(var(--size-2-3) * var(--zoom-multiplier)));
+  text-align: center;
+  pointer-events: none;
+  color: var(--icor-canvases-text, var(--icor-canvases-contrast, var(--text-normal)));
+  font-size: calc(var(--font-ui-small) * var(--zoom-multiplier));
+  font-weight: var(--font-medium);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 1.8.0: two lines before the ellipsis ("Collect the numbers" read
+   "Collect t…" on one) where the card is tall enough on screen for two
+   (src/canvas/shapes.ts decides), broken between words, where the engine
+   clamps lines (Obsidian's does). */
+@supports (-webkit-line-clamp: 2) {
+  .icor-canvases-wrapper.mod-zoomed-out .canvas-node[data-icor-canvases-shape] > .icor-canvases-shape-label.icor-canvases-shape-label-two {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* 1.8.0: no label where not even three characters or one line fit. */
+.icor-canvases-wrapper.mod-zoomed-out .canvas-node[data-icor-canvases-shape] > .icor-canvases-shape-label.icor-canvases-shape-label-none {
+  display: none;
+}
+
+/* 1.8.0: and core's grey content placeholder, a square inside a diamond. */
+.icor-canvases-wrapper.mod-zoomed-out .canvas-node[data-icor-canvases-shape] .canvas-node-placeholder,
+.icor-canvases-wrapper.mod-zoomed-out .canvas-node[data-icor-canvases-shape] .canvas-icon-placeholder {
+  display: none;
+}
+
+/* ═══ INKLINERL: the dense card menu (1.4.0, ICOR-59) ═══════════════════════
+   The menus the canvas opens for a card, a selection or a line, and the
+   plugin's own, carry .icor-canvases-menu--dense. Menus are tools, not
+   cards: 32 px rows under a mouse (44 px on a phone or tablet), 13.5 px
+   words, 16 px icons in text-2, keys bare on the right in text-3, rules
+   with 4 px of air, the small float. Remove stays last, in the text colour
+   with its icon: the marker is free for the view's one action, and red is
+   for what broke. Every value reads an INKLINE token with Obsidian's own
+   variable behind it, so the menu reads the same without the theme. */
+.menu.icor-canvases-menu--dense {
+  min-width: calc(var(--size-4-1) * 62);
+  padding: var(--size-2-2);
+  border: 0;
+  border-radius: var(--ik-r-md, var(--radius-m));
+  background-color: var(--ik-float-bg, var(--background-secondary));
+  box-shadow: var(--ik-float-sm, var(--shadow-s)), 0 0 0 var(--border-width) var(--ik-border, var(--background-modifier-border));
+}
+.menu.icor-canvases-menu--dense .menu-item {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--size-4-1) * 2.5);
+  min-height: var(--ik-row-dense, var(--size-4-8));
+  padding: 0 var(--size-4-2);
+  border-radius: var(--ik-r-xs, var(--radius-s));
+  font-size: var(--ik-t-ui, var(--font-ui-small));
+  color: var(--ik-text, var(--text-normal));
+  white-space: nowrap;
+}
+.menu.icor-canvases-menu--dense .menu-item-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  margin: 0;
+  color: var(--ik-text-2, var(--text-muted));
+}
+.menu.icor-canvases-menu--dense .menu-item-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+  stroke-width: 1.5;
+}
+.menu.icor-canvases-menu--dense .menu-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu.icor-canvases-menu--dense .menu-item.selected:not(.is-disabled),
+.menu.icor-canvases-menu--dense .menu-item:hover:not(.is-disabled) {
+  background-color: var(--ik-fill-2, var(--background-modifier-hover));
+}
+.menu.icor-canvases-menu--dense .menu-separator {
+  height: var(--border-width);
+  margin: var(--size-2-2) var(--size-2-3);
+  background-color: var(--ik-border, var(--background-modifier-border));
+}
+.menu.icor-canvases-menu--dense .menu-item.is-warning,
+.menu.icor-canvases-menu--dense .menu-item.is-warning .menu-item-icon {
+  color: var(--ik-text, var(--text-normal));
+}
+.menu.icor-canvases-menu--dense .icor-canvases-menu-key,
+.menu.icor-canvases-menu--dense .menu-item-hotkey {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--size-4-4);
+  color: var(--ik-text-3, var(--text-faint));
+  font-size: var(--ik-t-meta, var(--font-ui-smaller));
+  font-weight: 500;
+}
+.is-mobile .menu.icor-canvases-menu--dense .menu-item {
+  min-height: calc(var(--size-4-1) * 11);
+}
+/* a phone has no keyboard to teach: no keys, no "⌘ click" in its sheet */
+.is-mobile .menu.icor-canvases-menu--dense .menu-item-hotkey,
+.is-mobile .menu.icor-canvases-menu--dense .icor-canvases-menu-key,
+.is-mobile .menu.icor-canvases-menu--dense .icor-menu-key {
+  display: none;
+}
+/* a menu sorted again after a late item keeps one rule between two groups */
+.menu.icor-canvases-menu--dense .menu-separator + .menu-separator {
+  display: none;
+}
+
+/* ---------- 1.6.0: no dialog first (ICOR-77) ----------
+   A new task, project or note on a canvas is a card with its title in edit
+   on it: one field on a placeholder text card, the words in the text
+   colour, the placeholder and the Planner's reading under it in text-2. No
+   box inside the card, no marker: writing outranks everything. */
+.canvas-node.icor-canvases-title-card .canvas-node-content {
+  visibility: hidden;
+}
+
+.icor-canvases-title-card-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--size-2-2);
+  padding: var(--size-4-3);
+  z-index: 1;
+}
+
+.icor-canvases-title-card-box .icor-canvases-title-card-input {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+
+.icor-canvases-title-card-box .icor-canvases-title-card-input::placeholder {
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
+}
+
+.icor-canvases-title-card-hint {
+  min-height: var(--line-height-normal);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* A new canvas's title waits in the tab's header; the kit's hint line for
+   notes ("⇥ properties") means nothing on a canvas, so it stays hidden. */
+.view-content:has(> .icor-canvases-wrapper) > .ik-fresh-hints {
+  display: none;
+}

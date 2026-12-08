@@ -22,13 +22,25 @@ arbitrary keys for forward compatibility").
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `metadata` | object | absent | Obsidian's own optional top-level object; Advanced Canvas writes its keys here too. The plugin adds one member and never removes another. |
-| `metadata.icorCanvases` | object | absent | Absent when the canvas has no strokes; `withInk` removes it, and removes an emptied `metadata` with it. |
+| `metadata.icorCanvases` | object | absent | Absent when the canvas has no strokes, no project and no picture; `withInk` removes it then, and removes an emptied `metadata` with it. |
 | `.version` | integer | 1 | The ink format version this build writes. |
-| `.strokes[]` | array | `[]` | One entry per stroke, in drawing order. |
+| `.strokes[]` | array | absent | One entry per stroke, in drawing order; absent when there are none. |
 | `.strokes[].id` | string, 16 hex characters | required | Unique per stroke. |
 | `.strokes[].color` | `""` or `"1"` to `"6"` | `""` | The canvas palette; `""` is the theme's text colour. An unknown value reads as `""`. |
 | `.strokes[].width` | number, canvas units | required | Base width 2, 4 or 8, scaled by pen pressure. |
 | `.strokes[].points` | number array, even length, at least 2 | required | Flat x, y pairs in canvas coordinates, rounded to a tenth. |
+
+Since 1.1.0 the same blob carries two more members, both optional, both
+read as absent under a newer `version`:
+
+| Key | Type | Notes |
+| --- | --- | --- |
+| `.project` | string, a vault path | The project the canvas belongs to ("This canvas belongs to a project…"). Read by other plugins through `api.projectOf` and `api.canvasesOfProject`. |
+| `.inkPicture` | string, a vault path | The SVG that mirrors the strokes for plain Obsidian (see section 2b). Kept so a canvas keeps its one picture. |
+
+`withInk` keeps both when the strokes change, and keeps the blob when the
+last stroke goes while either is set; `withBlobString` sets or removes one
+and keeps the strokes.
 
 Read rule: a malformed stroke is dropped on its own; the rest of the set
 is kept. Write rule: `withInk(data, strokes)` returns a new top-level
@@ -68,10 +80,31 @@ know on a card in `node.unknownData` and spreads them back in
 `unknownData` and calls the canvas's own save. Undo, redo, copy and
 paste carry the keys because they run through the same two methods.
 
+## 2b. The ink's picture card (1.1.0)
+
+```
+{ "id": "...", "type": "file", "file": "10 Files/Images/Canvas ink/Shed plan.svg",
+  "x": -40, "y": 10, "width": 212, "height": 43, "icorInk": true }
+```
+
+One plain file card per canvas with ink, first in `nodes` (behind every
+other card), sized to the strokes' box. Its file is an SVG with one `path`
+per stroke in the box's coordinates, written after every change to the
+strokes and after a load, an undo or a redo. `icorInk: true` marks it: the
+plugin hides it and draws the live ink instead; plain Obsidian shows the
+picture. The card and the blob member change in the same save as the
+stroke, so one undo takes back both. A canvas is not written by opening
+it; the card appears with the next stroke.
+
+Cards the plugin makes for notes and tasks (1.1.0) are plain `file` nodes,
+and process shapes are plain `text` nodes with `icorShape`; lines are plain
+edges. Nothing else is added to a node.
+
 ## 3. Nothing else
 
-The plugin writes no other key, no sidecar file, and never a node of its
-own type (Obsidian drops unknown node types on load). "New canvas here"
+The plugin writes no other key, one picture per canvas with ink (above),
+and never a node of its own type (Obsidian drops unknown node types on
+load). "New canvas here"
 creates an empty file, exactly as the canvas's own "Create new canvas"
 does.
 
