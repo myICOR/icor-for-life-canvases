@@ -1,6 +1,6 @@
 {
   "name": "icor-for-life-canvases",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Draw on a canvas with ink saved in the file, shape and colour text cards, put canvases inside canvases and see under every note the canvases it is on. Part of the ICOR for Life suite. Works best with the free ICOR for Life folder from myicor.com.",
   "author": "Paperless Movement S.L.",

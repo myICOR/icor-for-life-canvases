@@ -448,9 +448,9 @@
   transform-origin: bottom right;
 }
 
-.canvas-node:hover:has(> .icor-canvases-node) > .canvas-node-label,
-.canvas-node.is-selected:has(> .icor-canvases-node) > .canvas-node-label,
-.canvas-node.is-focused:has(> .icor-canvases-node) > .canvas-node-label {
+.canvas-node.icor-canvases-has-toolbar:hover > .canvas-node-label,
+.canvas-node.icor-canvases-has-toolbar.is-selected > .canvas-node-label,
+.canvas-node.icor-canvases-has-toolbar.is-focused > .canvas-node-label {
   max-width: calc(100% / var(--zoom-multiplier) - var(--size-4-8) * 2);
 }
 
@@ -1462,7 +1462,7 @@ html.icor-canvases-in-shape .cm-scroller {
 .icor-canvases-typed-task > .canvas-node-label,
 .icor-canvases-typed-project > .canvas-node-label,
 .icor-canvases-typed-compact > .canvas-node-label,
-.icor-canvases-typed:has(> .icor-canvases-object) > .canvas-node-label {
+.icor-canvases-typed.icor-canvases-typed > .canvas-node-label {
   display: none;
 }
 /* 1.6.1 (final INKLINERL pass, rule 16): an object card (a Key Element, a goal) names itself too; core's label said
@@ -1775,6 +1775,6 @@ html.icor-canvases-in-shape .cm-scroller {
 
 /* A new canvas's title waits in the tab's header; the kit's hint line for
    notes ("⇥ properties") means nothing on a canvas, so it stays hidden. */
-.view-content:has(> .icor-canvases-wrapper) > .ik-fresh-hints {
+.view-content.icor-canvases-view > .ik-fresh-hints {
   display: none;
 }

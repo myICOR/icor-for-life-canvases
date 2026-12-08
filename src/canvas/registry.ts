@@ -171,6 +171,9 @@ export class CanvasRegistry {
     /* The plugin's own class on the wrapper scopes its stylesheet rules
        that reach a core element under it (the group label). */
     canvas.wrapperEl.addClass('icor-canvases-wrapper');
+    /* and on the view's content, for the rule that hides a note's fresh-note hints on a canvas (no :has()) */
+    view.contentEl.addClass('icor-canvases-view');
+    binding.disposers.push(() => view.contentEl.removeClass('icor-canvases-view'));
     this.measureStatusBar(canvas.wrapperEl);
     canvas.wrapperEl.toggleClass('icor-canvases-controls-left', s.controlsSide === 'left');
     binding.disposers.push(() => canvas.wrapperEl.removeClass('icor-canvases-wrapper', 'icor-canvases-controls-left'));
