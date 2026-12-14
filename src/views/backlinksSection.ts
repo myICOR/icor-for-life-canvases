@@ -140,7 +140,7 @@ export class BacklinksSections {
     body.toggle(!collapsed);
     if (collapsed) return;
     if (placements.length === 0) {
-      body.createDiv({ cls: ['search-empty-state', 'icor-canvases-empty'], text: file ? 'Not on any canvas.' : 'No note is open.' });
+      body.createDiv({ cls: ['search-empty-state', 'icor-canvases-empty'], text: file ? 'No canvas contains “' + file.basename + '”.' : 'No note is open.' });
       return;
     }
     renderPlacements(this.host.app, body.createDiv({ cls: 'icor-canvases-list' }), placements);
